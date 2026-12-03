@@ -50,7 +50,7 @@ final class ApprovalController extends AbstractController
             throw new AccessDeniedHttpException();
         }
         $choices = (new DbPolicy())->blocksFor($this->profileId());
-        $message = 'Autorização registrada. Volte ao computador.';
+        $message = null;
         $tag = (string) $request->request->get('destination');
         try {
             Services::pairing()->aprove((string) $request->request->get('codigo'), $tag, $this->userId(), $this->profileId(), time());
@@ -63,12 +63,14 @@ final class ApprovalController extends AbstractController
             Audit::log('approval_refused', ['user' => $this->userId(), 'tag' => $tag, 'status' => $e->status]);
         }
 
-        return $this->page($choices, '', null, '', $message);
+        return $this->page($choices, '', null, '', $message, authorizationRegistered: $message === null);
     }
 
     /** @param array<string, array<string,string>> $choices */
-    private function page(array $choices, string $code, ?array $pending, string $area, ?string $message): Response
+    private function page(array $choices, string $code, ?array $pending, string $area, ?string $message, bool $authorizationRegistered = false): Response
     {
+        global $CFG_GLPI;
+
         $areas = [];
         foreach ($choices as $block) {
             $areas[$block['area']] = $block['area_label'];
@@ -78,8 +80,12 @@ final class ApprovalController extends AbstractController
 
         return $this->render('@instaladorinventarioplugin/aprove.html.twig', [
             'choices' => $choices, 'code' => $code, 'pending' => $pending, 'message' => $message,
+            'authorization_registered' => $authorizationRegistered,
             'areas' => $areas, 'area' => $area, 'leaves' => $leaves,
             'action_url' => Settings::webPath(self::PATH),
+            'back_url' => \Session::haveRight('config', UPDATE)
+                ? Settings::webPath('/admin')
+                : $CFG_GLPI['root_doc'] . '/front/central.php',
             'csrf' => Csrf::token(), 'glpi_csrf' => Csrf::glpiToken(),
         ]);
     }

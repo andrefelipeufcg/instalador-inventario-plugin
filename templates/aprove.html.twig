@@ -2,14 +2,15 @@
 
 {% set title = "Autorizar instalação do agente de inventário" %}
 
-{% block content_title %}Autorizar instalação do agente de inventário{% endblock %}
-
 {% block content_body %}
+    <h1 class="display-6 fw-bold mb-3">Autorizar instalação do agente de inventário</h1>
     {% if message %}
         <div class="alert alert-info" role="status">{{ message }}</div>
     {% endif %}
 
-    {% if not choices %}
+    {% if authorization_registered %}
+        <div class="alert alert-info" role="status">Autorização registrada. Volte ao computador.</div>
+    {% elseif not choices %}
         <p>O perfil ativo não tem blocos autorizados. Peça a um administrador para liberar os blocos em Configurar &gt; Plugins &gt; Instalador de inventário.</p>
     {% elseif pending %}
         <p>
@@ -55,4 +56,8 @@
             <div><button class="btn btn-primary mt-3">Conferir computador</button></div>
         </form>
     {% endif %}
+
+    <div class="text-center mt-3">
+        <a href="{{ back_url }}" class="btn btn-outline-secondary">Voltar</a>
+    </div>
 {% endblock %}
