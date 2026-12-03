@@ -1,0 +1,3 @@
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% if glpi_csrf %}<input type="hidden" name="_glpi_csrf_token" value="{{ glpi_csrf }}">{% endif %}
+<input type="hidden" name="action" value="{{ action }}">

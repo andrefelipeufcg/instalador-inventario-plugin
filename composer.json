@@ -1,0 +1,13 @@
+{
+    "name": "andrefelipeufcg/instalador-inventario-plugin",
+    "description": "Entrega, após aprovação de técnico, as credenciais OAuth de inventário ao instalador do GLPI Agent",
+    "type": "glpi-plugin",
+    "license": "GPL-3.0-or-later",
+    "require": {
+        "php": ">=8.2",
+        "ext-json": "*",
+        "ext-openssl": "*"
+    },
+    "autoload": {"psr-4": {"GlpiPlugin\\Instaladorinventarioplugin\\": "src/"}},
+    "scripts": {"test": ["php tests/core.php"]}
+}

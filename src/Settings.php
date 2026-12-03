@@ -1,0 +1,45 @@
+<?php
+
+namespace GlpiPlugin\Instaladorinventarioplugin;
+
+final class Settings
+{
+    public const CONTEXT = 'plugin:instaladorinventarioplugin';
+
+    /** Interruptor das rotas públicas; desligado por padrão. */
+    public static function enabled(): bool
+    {
+        return (int) (\Config::getConfigurationValues(self::CONTEXT)['enabled'] ?? 0) === 1;
+    }
+
+    /** URL de inventário entregue aos computadores; padrão: a do próprio GLPI. */
+    public static function inventoryUrl(): string
+    {
+        global $CFG_GLPI;
+        $configured = trim((string) (\Config::getConfigurationValues(self::CONTEXT)['server_url'] ?? ''));
+
+        return $configured !== '' ? $configured : rtrim((string) $CFG_GLPI['url_base'], '/') . '/front/inventory.php';
+    }
+
+    public static function webPath(string $suffix): string
+    {
+        global $CFG_GLPI;
+
+        return $CFG_GLPI['root_doc'] . '/plugins/instaladorinventarioplugin' . $suffix;
+    }
+
+    public static function save(bool $enabled, string $serverUrl): void
+    {
+        \Config::setConfigurationValues(self::CONTEXT, ['enabled' => $enabled ? 1 : 0, 'server_url' => $serverUrl]);
+    }
+
+    public static function isValidInventoryUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+
+        return $url === '' || (
+            is_array($parts) && ($parts['scheme'] ?? '') === 'https' && !empty($parts['host'])
+            && !isset($parts['user']) && !isset($parts['query']) && !isset($parts['fragment'])
+        );
+    }
+}

@@ -1,0 +1,58 @@
+{% extends "layout/page_without_tabs.html.twig" %}
+
+{% set title = "Autorizar instalação do agente de inventário" %}
+
+{% block content_title %}Autorizar instalação do agente de inventário{% endblock %}
+
+{% block content_body %}
+    {% if message %}
+        <div class="alert alert-info" role="status">{{ message }}</div>
+    {% endif %}
+
+    {% if not choices %}
+        <p>O perfil ativo não tem blocos autorizados. Peça a um administrador para liberar os blocos em Configurar &gt; Plugins &gt; Instalador de inventário.</p>
+    {% elseif pending %}
+        <p>
+            Confira se o código <strong>{{ pending.code }}</strong> e o computador <strong>{{ pending.machine }}</strong>
+            (IP {{ pending.ip }}) correspondem à instalação que você iniciou.
+            Autorize somente se você está instalando este computador.
+        </p>
+        {% if area is null %}
+            <form method="get" action="{{ action_url }}" class="card card-body">
+                <input type="hidden" name="codigo" value="{{ code }}">
+                <label class="form-label">Área responsável
+                    <select required name="area" class="form-select">
+                        <option value="">Selecione a área</option>
+                        {% for key, label in areas %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                    </select>
+                </label>
+                <div><button class="btn btn-primary mt-3">Continuar</button></div>
+            </form>
+        {% else %}
+            <p>Área responsável: <strong>{{ areas[area] }}</strong></p>
+            <form method="post" action="{{ action_url }}" class="card card-body">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                {% if glpi_csrf %}<input type="hidden" name="_glpi_csrf_token" value="{{ glpi_csrf }}">{% endif %}
+                <input type="hidden" name="codigo" value="{{ pending.code }}">
+                {% if leaves|length == 1 and leaves|keys|first == area %}
+                    <input type="hidden" name="destination" value="{{ area }}">
+                {% else %}
+                    <label class="form-label">Bloco físico
+                        <select required name="destination" class="form-select">
+                            <option value="">Selecione o bloco</option>
+                            {% for tag, block in leaves %}<option value="{{ tag }}">{{ block.label }}</option>{% endfor %}
+                        </select>
+                    </label>
+                {% endif %}
+                <div><button class="btn btn-primary mt-3">Autorizar instalação</button></div>
+            </form>
+        {% endif %}
+    {% else %}
+        <form method="get" action="{{ action_url }}" class="card card-body">
+            <label class="form-label">Código exibido no instalador
+                <input required name="codigo" maxlength="11" autocomplete="off" class="form-control" value="{{ code }}">
+            </label>
+            <div><button class="btn btn-primary mt-3">Conferir computador</button></div>
+        </form>
+    {% endif %}
+{% endblock %}

@@ -1,0 +1,79 @@
+<?php
+
+use GlpiPlugin\Instaladorinventarioplugin\Maintenance;
+use GlpiPlugin\Instaladorinventarioplugin\Settings;
+
+function plugin_instaladorinventarioplugin_install(): bool
+{
+    global $DB;
+    $charset = DBConnection::getDefaultCharset();
+    $collation = DBConnection::getDefaultCollation();
+    $options = "ENGINE=InnoDB DEFAULT CHARSET=$charset COLLATE=$collation ROW_FORMAT=DYNAMIC";
+
+    // Aditivo e idempotente; a chave do dispositivo nunca é gravada, só o hash.
+    $DB->doQuery("CREATE TABLE IF NOT EXISTS `glpi_plugin_instaladorinventarioplugin_requests` (
+        `id` int unsigned NOT NULL AUTO_INCREMENT,
+        `device_hash` char(64) NOT NULL,
+        `code` char(10) NOT NULL,
+        `machine` varchar(64) NOT NULL,
+        `ip` varchar(45) NOT NULL DEFAULT '',
+        `expires` int unsigned NOT NULL,
+        `tag` varchar(64) DEFAULT NULL,
+        `users_id` int unsigned DEFAULT NULL,
+        `profiles_id` int unsigned DEFAULT NULL,
+        PRIMARY KEY (`id`),
+        UNIQUE KEY `device_hash` (`device_hash`),
+        UNIQUE KEY `code` (`code`),
+        KEY `expires` (`expires`)
+    ) $options");
+    $DB->doQuery("CREATE TABLE IF NOT EXISTS `glpi_plugin_instaladorinventarioplugin_blocks` (
+        `id` int unsigned NOT NULL AUTO_INCREMENT,
+        `tag` varchar(64) NOT NULL,
+        `label` varchar(255) NOT NULL,
+        `area` varchar(64) NOT NULL,
+        `area_label` varchar(255) NOT NULL,
+        `oauthclients_identifier` varchar(255) NOT NULL,
+        `is_active` tinyint NOT NULL DEFAULT 1,
+        PRIMARY KEY (`id`),
+        UNIQUE KEY `tag` (`tag`),
+        KEY `area` (`area`)
+    ) $options");
+    $DB->doQuery("CREATE TABLE IF NOT EXISTS `glpi_plugin_instaladorinventarioplugin_permissions` (
+        `id` int unsigned NOT NULL AUTO_INCREMENT,
+        `profiles_id` int unsigned NOT NULL,
+        `tag` varchar(64) NOT NULL,
+        PRIMARY KEY (`id`),
+        UNIQUE KEY `profile_tag` (`profiles_id`, `tag`),
+        KEY `tag` (`tag`)
+    ) $options");
+    $DB->doQuery("CREATE TABLE IF NOT EXISTS `glpi_plugin_instaladorinventarioplugin_hits` (
+        `bucket` varchar(32) NOT NULL,
+        `subject` varchar(64) NOT NULL,
+        `window_start` int unsigned NOT NULL,
+        `hits` int unsigned NOT NULL DEFAULT 0,
+        PRIMARY KEY (`bucket`, `subject`, `window_start`),
+        KEY `window_start` (`window_start`)
+    ) $options");
+
+    if (Config::getConfigurationValues(Settings::CONTEXT) === []) {
+        Config::setConfigurationValues(Settings::CONTEXT, ['enabled' => 0, 'server_url' => '']);
+    }
+    CronTask::register(Maintenance::class, 'purge', 3600, ['mode' => CronTask::MODE_EXTERNAL]);
+
+    return true;
+}
+
+function plugin_instaladorinventarioplugin_uninstall(): bool
+{
+    global $DB;
+    $DB->doQuery('DROP TABLE IF EXISTS `glpi_plugin_instaladorinventarioplugin_requests`');
+    $DB->doQuery('DROP TABLE IF EXISTS `glpi_plugin_instaladorinventarioplugin_hits`');
+    CronTask::unregister('instaladorinventarioplugin');
+    Session::addMessageAfterRedirect(
+        'Instalador de inventário: solicitações pendentes removidas; blocos, permissões e configuração foram preservados.',
+        true,
+        WARNING
+    );
+
+    return true;
+}
