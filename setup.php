@@ -12,6 +12,7 @@ function plugin_init_instaladorinventarioplugin(): void
     global $PLUGIN_HOOKS;
     $PLUGIN_HOOKS['csrf_compliant']['instaladorinventarioplugin'] = true;
     $PLUGIN_HOOKS[Hooks::CONFIG_PAGE]['instaladorinventarioplugin'] = 'front/config.php';
+    $PLUGIN_HOOKS[Hooks::REDEFINE_MENUS]['instaladorinventarioplugin'] = 'plugin_instaladorinventarioplugin_redefine_menus';
     // Rotas do instalador: sem sessão e sem token CSRF (cliente que não é navegador); a autenticação é a chave do dispositivo.
     SessionManager::registerPluginStatelessPath('instaladorinventarioplugin', '#^/api/#');
 }

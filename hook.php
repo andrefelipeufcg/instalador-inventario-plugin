@@ -1,7 +1,39 @@
 <?php
 
+use GlpiPlugin\Instaladorinventarioplugin\Controller\ApprovalController;
+use GlpiPlugin\Instaladorinventarioplugin\Db\DbPolicy;
 use GlpiPlugin\Instaladorinventarioplugin\Maintenance;
 use GlpiPlugin\Instaladorinventarioplugin\Settings;
+
+function plugin_instaladorinventarioplugin_redefine_menus(array $menu): array
+{
+    $profileId = (int) ($_SESSION['glpiactiveprofile']['id'] ?? 0);
+    if ($profileId < 1 || Session::getCurrentInterface() !== 'central' || (new DbPolicy())->blocksFor($profileId) === []) {
+        return $menu;
+    }
+
+    // Use a visible section where possible without granting any GLPI rights.
+    $section = 'plugins';
+    foreach (['config', 'tools', 'helpdesk', 'assets'] as $candidate) {
+        $group = $menu[$candidate] ?? [];
+        if (($group['display'] ?? true) === false) {
+            continue;
+        }
+        if (isset($group['default']) || array_filter($group['content'] ?? [], static fn ($item) => isset($item['page']))) {
+            $section = $candidate;
+            break;
+        }
+    }
+
+    $menu[$section] ??= ['title' => __('Plugins'), 'icon' => 'ti ti-puzzle'];
+    $menu[$section]['content']['instaladorinventarioplugin'] = [
+        'title' => 'Instalador do inventário',
+        'page' => '/plugins/instaladorinventarioplugin' . ApprovalController::PATH,
+        'icon' => 'ti ti-device-desktop',
+    ];
+
+    return $menu;
+}
 
 function plugin_instaladorinventarioplugin_install(): bool
 {

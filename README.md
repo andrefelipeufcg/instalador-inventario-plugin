@@ -7,7 +7,7 @@ Estado: **esqueleto**. O núcleo tem testes (`php tests/core.php`); controllers,
 ## Fluxo
 
 1. O instalador chama `POST /plugins/instaladorinventarioplugin/api/requests` e recebe um código curto e uma chave de dispositivo (guardada só em memória, no banco só o hash).
-2. O técnico abre `/plugins/instaladorinventarioplugin/aprove?codigo=XXXXX-XXXXX` (ou digita o código), confere nome e IP do computador e escolhe área e bloco.
+2. O técnico abre **Configurar > Instalador do inventário** (ou o atalho em outro menu disponível) e informa o código temporário. Também pode usar `/plugins/instaladorinventarioplugin/aprove?codigo=XXXXX-XXXXX`. Confere nome e IP do computador e escolhe área e bloco.
 3. O instalador consulta `POST /plugins/instaladorinventarioplugin/api/claim` com a chave do dispositivo no JSON (`device`) ou no cabeçalho `Authorization: Bearer <chave>` até receber `200` com `server`, `tag`, `client_id` e `client_secret`.
 
 ## Segurança das rotas públicas
@@ -31,6 +31,8 @@ Configurar > Plugins > Instalador de inventário (exige o direito de configuraç
 1. Cadastre cada bloco: etiqueta (`STI-AA`), área, rótulos e o cliente OAuth correspondente. Para setores sem blocos, use a mesma etiqueta e área (`CFP`).
 2. Libere os perfis que podem autorizar cada bloco.
 3. Ative o interruptor.
+
+O atalho de aprovação aparece na interface central quando o perfil ativo tem pelo menos um bloco ativo liberado. Não dá acesso à administração do plugin. A fila global e a exclusão de solicitações continuam restritas a perfis que também podem atualizar a configuração do GLPI.
 
 ## Pendências
 
