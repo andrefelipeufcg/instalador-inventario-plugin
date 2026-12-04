@@ -21,12 +21,11 @@
         {% if area is null %}
             <form method="get" action="{{ action_url }}" class="card card-body">
                 <input type="hidden" name="codigo" value="{{ code }}">
-                <label class="form-label">Área responsável
-                    <select required name="area" class="form-select">
-                        <option value="">Selecione a área</option>
-                        {% for key, label in areas %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
-                    </select>
-                </label>
+                <label for="instalador-area" class="form-label">Área responsável</label>
+                <select id="instalador-area" required name="area" class="form-select instalador-searchable-select">
+                    <option value="">Selecione a área</option>
+                    {% for key, label in areas %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                </select>
                 <div><button class="btn btn-primary mt-3">Continuar</button></div>
             </form>
         {% else %}
@@ -38,12 +37,11 @@
                 {% if leaves|length == 1 and leaves|keys|first == area %}
                     <input type="hidden" name="destination" value="{{ area }}">
                 {% else %}
-                    <label class="form-label">Bloco físico
-                        <select required name="destination" class="form-select">
-                            <option value="">Selecione o bloco</option>
-                            {% for tag, block in leaves %}<option value="{{ tag }}">{{ block.label }}</option>{% endfor %}
-                        </select>
-                    </label>
+                    <label for="instalador-destination" class="form-label">Bloco físico</label>
+                    <select id="instalador-destination" required name="destination" class="form-select instalador-searchable-select">
+                        <option value="">Selecione o bloco</option>
+                        {% for tag, block in leaves %}<option value="{{ tag }}">{{ block.label }}</option>{% endfor %}
+                    </select>
                 {% endif %}
                 <div><button class="btn btn-primary mt-3">Autorizar instalação</button></div>
             </form>
@@ -100,4 +98,5 @@
     <div class="text-center mt-3">
         <a href="{{ back_url }}" class="btn btn-outline-secondary">Voltar</a>
     </div>
+    {% include '@instaladorinventarioplugin/_searchable_selects.html.twig' %}
 {% endblock %}

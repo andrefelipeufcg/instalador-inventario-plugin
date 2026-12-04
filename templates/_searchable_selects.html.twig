@@ -1,0 +1,13 @@
+<script>
+    $(function () {
+        $('select.instalador-searchable-select').each(function () {
+            setupAdaptDropdown({
+                field_id: this.id,
+                width: '100%',
+                ajax_limit_count: 0,
+                templateresult: templateResult,
+                templateselection: templateSelection,
+            });
+        });
+    });
+</script>

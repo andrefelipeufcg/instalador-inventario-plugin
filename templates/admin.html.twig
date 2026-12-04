@@ -20,7 +20,28 @@
         <div><button class="btn btn-primary mt-2">Salvar</button></div>
     </form>
 
-    <div class="card card-body mb-3">
+    <form method="post" action="{{ action_url }}" class="card card-body mb-3">
+        {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'save_block'} %}
+        <h3>Adicionar ou atualizar bloco</h3>
+        <p class="text-muted">Para setores sem divisão por blocos, use a mesma etiqueta e área (por exemplo CFP). Só aparecem clientes OAuth ativos com escopo exclusivo "inventory". Os computadores só conseguem enviar o inventário se o IP de origem visto pelo GLPI estiver nos IPs permitidos do cliente (por exemplo, o IP da VPN).</p>
+        <div class="row g-2">
+            <label class="col-md-3">Etiqueta <input required name="tag" class="form-control" placeholder="STI-AA"></label>
+            <label class="col-md-3">Área (chave) <input required name="area" class="form-control" placeholder="STI"></label>
+            <label class="col-md-3">Rótulo da área <input required name="area_label" class="form-control" placeholder="STI"></label>
+            <label class="col-md-3">Rótulo do bloco <input required name="label" class="form-control" placeholder="Bloco AA"></label>
+            <div class="col-md-6">
+                <label for="instalador-client">Cliente OAuth</label>
+                <select id="instalador-client" required name="client" class="form-select instalador-searchable-select">
+                    <option value="">Selecione</option>
+                    {% for id, client in clients %}<option value="{{ id }}">{{ client.name }} — IPs: {{ client.allowed_ips ?: 'sem restrição' }}</option>{% endfor %}
+                </select>
+            </div>
+            <label class="col-md-3 form-check mt-4"><input type="checkbox" name="is_active" class="form-check-input" checked> <span class="form-check-label">Ativo</span></label>
+        </div>
+        <div><button class="btn btn-primary mt-3">Salvar bloco</button></div>
+    </form>
+
+    <div class="card card-body">
         <h3>Blocos e áreas</h3>
         <table class="table">
             <thead><tr><th>Etiqueta</th><th>Área</th><th>Bloco</th><th>Cliente OAuth</th><th>Ativo</th><th>Perfis autorizados</th><th></th></tr></thead>
@@ -54,10 +75,13 @@
                         <form method="post" action="{{ action_url }}" class="d-inline-flex gap-1 mt-1">
                             {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'grant'} %}
                             <input type="hidden" name="tag" value="{{ block.tag }}">
-                            <select name="profiles_id" class="form-select form-select-sm" required>
-                                <option value="">Liberar perfil...</option>
-                                {% for id, name in profiles %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
-                            </select>
+                            <div style="min-width: 10rem;">
+                                <label for="instalador-profile-{{ loop.index }}" class="visually-hidden">Liberar perfil</label>
+                                <select id="instalador-profile-{{ loop.index }}" name="profiles_id" class="form-select form-select-sm instalador-searchable-select" required>
+                                    <option value="">Liberar perfil...</option>
+                                    {% for id, name in profiles %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
+                                </select>
+                            </div>
                             <button class="btn btn-sm btn-outline-primary">Liberar</button>
                         </form>
                     </td>
@@ -75,24 +99,5 @@
             </tbody>
         </table>
     </div>
-
-    <form method="post" action="{{ action_url }}" class="card card-body">
-        {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'save_block'} %}
-        <h3>Adicionar ou atualizar bloco</h3>
-        <p class="text-muted">Para setores sem divisão por blocos, use a mesma etiqueta e área (por exemplo CFP). Só aparecem clientes OAuth ativos com escopo exclusivo "inventory". Os computadores só conseguem enviar o inventário se o IP de origem visto pelo GLPI estiver nos IPs permitidos do cliente (por exemplo, o IP da VPN).</p>
-        <div class="row g-2">
-            <label class="col-md-3">Etiqueta <input required name="tag" class="form-control" placeholder="STI-AA"></label>
-            <label class="col-md-3">Área (chave) <input required name="area" class="form-control" placeholder="STI"></label>
-            <label class="col-md-3">Rótulo da área <input required name="area_label" class="form-control" placeholder="STI"></label>
-            <label class="col-md-3">Rótulo do bloco <input required name="label" class="form-control" placeholder="Bloco AA"></label>
-            <label class="col-md-6">Cliente OAuth
-                <select required name="client" class="form-select">
-                    <option value="">Selecione</option>
-                    {% for id, client in clients %}<option value="{{ id }}">{{ client.name }} — IPs: {{ client.allowed_ips ?: 'sem restrição' }}</option>{% endfor %}
-                </select>
-            </label>
-            <label class="col-md-3 form-check mt-4"><input type="checkbox" name="is_active" class="form-check-input" checked> <span class="form-check-label">Ativo</span></label>
-        </div>
-        <div><button class="btn btn-primary mt-3">Salvar bloco</button></div>
-    </form>
+    {% include '@instaladorinventarioplugin/_searchable_selects.html.twig' %}
 {% endblock %}
