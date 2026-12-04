@@ -11,6 +11,7 @@ use GlpiPlugin\Instaladorinventarioplugin\Csrf;
 use GlpiPlugin\Instaladorinventarioplugin\Db\AdminRepository;
 use GlpiPlugin\Instaladorinventarioplugin\Db\OAuthClients;
 use GlpiPlugin\Instaladorinventarioplugin\Settings;
+use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,10 +24,18 @@ final class AdminController extends AbstractController
 
     #[Route('/admin', name: 'admin', methods: ['GET'])]
     #[SecurityStrategy(Firewall::STRATEGY_CENTRAL_ACCESS)]
-    public function show(): Response
+    public function show(Request $request): Response
     {
+        global $CFG_GLPI;
         \Session::checkRight('config', UPDATE);
         $repository = new AdminRepository();
+        $editId = $this->blockId($request->query, 'edit');
+        $editingBlock = $editId !== false ? $repository->findBlock($editId) : null;
+        if ($request->query->has('edit') && $editingBlock === null) {
+            \Session::addMessageAfterRedirect('Bloco inexistente.', false, ERROR);
+
+            return new RedirectResponse(Settings::webPath('/admin'));
+        }
 
         return $this->render('@instaladorinventarioplugin/admin.html.twig', [
             'enabled' => Settings::enabled(),
@@ -35,8 +44,10 @@ final class AdminController extends AbstractController
             'permissions' => $repository->permissionsByTag(),
             'profiles' => $repository->profiles(),
             'clients' => (new OAuthClients())->eligible(),
+            'editing_block' => $editingBlock,
             'action_url' => Settings::webPath('/admin'),
             'approval_url' => Settings::webPath(ApprovalController::PATH),
+            'back_url' => $CFG_GLPI['root_doc'] . '/front/central.php',
             'csrf' => Csrf::token(), 'glpi_csrf' => Csrf::glpiToken(),
         ]);
     }
@@ -52,9 +63,11 @@ final class AdminController extends AbstractController
         $repository = new AdminRepository();
         $input = $request->request;
         $tag = (string) $input->get('tag');
-        $error = match ((string) $input->get('action')) {
+        $action = (string) $input->get('action');
+        $error = match ($action) {
             'save_settings' => $this->saveSettings($input->has('enabled'), trim((string) $input->get('server_url'))),
             'save_block' => $this->saveBlock($repository, $input),
+            'set_block_active' => $this->setBlockActive($repository, $input),
             'delete_block' => $this->guardTag($repository, $tag) ?? $this->done(fn () => $repository->deleteBlock($tag)),
             'grant' => $this->grant($repository, (int) $input->get('profiles_id'), $tag, true),
             'revoke' => $this->grant($repository, (int) $input->get('profiles_id'), $tag, false),
@@ -67,7 +80,10 @@ final class AdminController extends AbstractController
             \Session::addMessageAfterRedirect('Configuração salva.');
         }
 
-        return new RedirectResponse(Settings::webPath('/admin'));
+        $editId = $error !== null && $action === 'save_block' ? $this->blockId($input) : false;
+        $suffix = $editId !== false ? '?edit=' . $editId . '#block-form' : '';
+
+        return new RedirectResponse(Settings::webPath('/admin' . $suffix));
     }
 
     private function saveSettings(bool $enabled, string $serverUrl): ?string
@@ -80,8 +96,12 @@ final class AdminController extends AbstractController
         return null;
     }
 
-    private function saveBlock(AdminRepository $repository, \Symfony\Component\HttpFoundation\InputBag $input): ?string
+    private function saveBlock(AdminRepository $repository, InputBag $input): ?string
     {
+        $id = $input->has('id') ? $this->blockId($input) : null;
+        if ($id === false) {
+            return 'ID de bloco inválido.';
+        }
         $tag = (string) $input->get('tag');
         $area = (string) $input->get('area');
         $client = (string) $input->get('client');
@@ -93,9 +113,23 @@ final class AdminController extends AbstractController
         if (!array_key_exists($client, (new OAuthClients())->eligible())) {
             return 'Escolha um cliente OAuth ativo cujo único escopo seja "inventory".';
         }
-        $repository->saveBlock($tag, mb_substr($label, 0, 255), $area, mb_substr($areaLabel, 0, 255), $client, $input->has('is_active'));
+        return $repository->saveBlock($id, $tag, mb_substr($label, 0, 255), $area, mb_substr($areaLabel, 0, 255), $client);
+    }
 
-        return null;
+    private function blockId(InputBag $input, string $key = 'id'): int|false
+    {
+        return filter_var($input->get($key), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    }
+
+    private function setBlockActive(AdminRepository $repository, InputBag $input): ?string
+    {
+        $id = $this->blockId($input);
+        if ($id === false || $repository->findBlock($id) === null) {
+            return 'Bloco inexistente.';
+        }
+
+        return $repository->setBlockActive($id, $input->get('is_active') === '1')
+            ? null : 'Não foi possível alterar o estado do bloco.';
     }
 
     private function guardTag(AdminRepository $repository, string $tag): ?string

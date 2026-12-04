@@ -20,31 +20,37 @@
         <div><button class="btn btn-primary mt-2">Salvar</button></div>
     </form>
 
-    <form method="post" action="{{ action_url }}" class="card card-body mb-3">
+    <form id="block-form" method="post" action="{{ action_url }}" class="card card-body mb-3">
         {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'save_block'} %}
+        {% if editing_block %}
+            <input type="hidden" name="id" value="{{ editing_block.id }}">
+        {% endif %}
         <h3>Adicionar ou atualizar bloco</h3>
         <p class="text-muted">Para setores sem divisão por blocos, use a mesma etiqueta e área (por exemplo CFP). Só aparecem clientes OAuth ativos com escopo exclusivo "inventory". Os computadores só conseguem enviar o inventário se o IP de origem visto pelo GLPI estiver nos IPs permitidos do cliente (por exemplo, o IP da VPN).</p>
         <div class="row g-2">
-            <label class="col-md-3">Etiqueta <input required name="tag" class="form-control" placeholder="STI-AA"></label>
-            <label class="col-md-3">Área (chave) <input required name="area" class="form-control" placeholder="STI"></label>
-            <label class="col-md-3">Rótulo da área <input required name="area_label" class="form-control" placeholder="STI"></label>
-            <label class="col-md-3">Rótulo do bloco <input required name="label" class="form-control" placeholder="Bloco AA"></label>
+            <label class="col-md-3">Etiqueta <input required name="tag" class="form-control" placeholder="STI-AA" value="{{ editing_block.tag ?? '' }}"></label>
+            <label class="col-md-3">Área (chave) <input required name="area" class="form-control" placeholder="STI" value="{{ editing_block.area ?? '' }}"></label>
+            <label class="col-md-3">Rótulo da área <input required name="area_label" class="form-control" placeholder="STI" value="{{ editing_block.area_label ?? '' }}"></label>
+            <label class="col-md-3">Rótulo do bloco <input required name="label" class="form-control" placeholder="Bloco AA" value="{{ editing_block.label ?? '' }}"></label>
             <div class="col-md-6">
                 <label for="instalador-client">Cliente OAuth</label>
+                {% set selected_client = editing_block.oauthclients_identifier ?? '' %}
                 <select id="instalador-client" required name="client" class="form-select instalador-searchable-select">
-                    <option value="">Selecione</option>
-                    {% for id, client in clients %}<option value="{{ id }}">{{ client.name }} — IPs: {{ client.allowed_ips ?: 'sem restrição' }}</option>{% endfor %}
+                    <option value="">{{ selected_client != '' and clients[selected_client] is not defined ? 'Cliente atual indisponível — selecione outro' : 'Selecione' }}</option>
+                    {% for id, client in clients %}<option value="{{ id }}" {{ id == selected_client ? 'selected' }}>{{ client.name }} — IPs: {{ client.allowed_ips ?: 'sem restrição' }}</option>{% endfor %}
                 </select>
             </div>
-            <label class="col-md-3 form-check mt-4"><input type="checkbox" name="is_active" class="form-check-input" checked> <span class="form-check-label">Ativo</span></label>
         </div>
-        <div><button class="btn btn-primary mt-3">Salvar bloco</button></div>
+        <div class="mt-3">
+            <button class="btn btn-primary">{{ editing_block ? 'Salvar alterações' : 'Adicionar bloco' }}</button>
+            {% if editing_block %}<a href="{{ action_url }}#block-form" class="btn btn-outline-secondary">Cancelar edição</a>{% endif %}
+        </div>
     </form>
 
     <div class="card card-body">
         <h3>Blocos e áreas</h3>
         <table class="table">
-            <thead><tr><th>Etiqueta</th><th>Área</th><th>Bloco</th><th>Cliente OAuth</th><th>Ativo</th><th>Perfis autorizados</th><th></th></tr></thead>
+            <thead><tr><th>Etiqueta</th><th>Área</th><th>Bloco</th><th>Cliente OAuth</th><th>Perfis autorizados</th><th>Ações</th></tr></thead>
             <tbody>
             {% for block in blocks %}
                 <tr>
@@ -60,7 +66,6 @@
                             (cliente indisponível)
                         {% endif %}
                     </td>
-                    <td>{{ block.is_active ? 'Sim' : 'Não' }}</td>
                     <td>
                         {% for p in permissions[block.tag] ?? [] %}
                             <form method="post" action="{{ action_url }}" class="d-inline">
@@ -86,18 +91,36 @@
                         </form>
                     </td>
                     <td>
-                        <form method="post" action="{{ action_url }}" onsubmit="return confirm('Remover o bloco e suas permissões?');">
-                            {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'delete_block'} %}
-                            <input type="hidden" name="tag" value="{{ block.tag }}">
-                            <button class="btn btn-sm btn-outline-danger">Remover</button>
-                        </form>
+                        <div class="d-inline-flex align-items-center gap-1">
+                            <form method="post" action="{{ action_url }}">
+                                {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'set_block_active'} %}
+                                <input type="hidden" name="id" value="{{ block.id }}">
+                                <label class="form-check form-switch d-flex align-items-center m-0 p-0" title="{{ block.is_active ? 'Desativar bloco' : 'Ativar bloco' }}">
+                                    <input type="checkbox" role="switch" name="is_active" value="1" class="form-check-input m-0" aria-label="Bloco {{ block.tag }} ativo" onchange="this.form.requestSubmit()" {{ block.is_active ? 'checked' }}>
+                                </label>
+                                <noscript><button class="btn btn-sm btn-outline-secondary">Aplicar</button></noscript>
+                            </form>
+                            <a href="{{ action_url }}?edit={{ block.id }}#block-form" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center p-0" style="width: 1.75rem; height: 1.75rem;" title="Editar bloco" aria-label="Editar bloco {{ block.tag }}">
+                                <i class="ti ti-pencil fs-3 lh-1" aria-hidden="true"></i>
+                            </a>
+                            <form method="post" action="{{ action_url }}" onsubmit="return confirm('Remover o bloco e suas permissões?');">
+                                {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'delete_block'} %}
+                                <input type="hidden" name="tag" value="{{ block.tag }}">
+                                <button class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center p-0" style="width: 1.75rem; height: 1.75rem;" title="Remover bloco" aria-label="Remover bloco {{ block.tag }}">
+                                    <i class="ti ti-trash fs-3 lh-1" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                        </div>
                     </td>
                 </tr>
             {% else %}
-                <tr><td colspan="7"><em>Nenhum bloco cadastrado.</em></td></tr>
+                <tr><td colspan="6"><em>Nenhum bloco cadastrado.</em></td></tr>
             {% endfor %}
             </tbody>
         </table>
+    </div>
+    <div class="text-center mt-3">
+        <a href="{{ back_url }}" class="btn btn-outline-secondary">Voltar</a>
     </div>
     {% include '@instaladorinventarioplugin/_searchable_selects.html.twig' %}
 {% endblock %}

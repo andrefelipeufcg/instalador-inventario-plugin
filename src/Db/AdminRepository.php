@@ -46,16 +46,65 @@ final class AdminRepository
         return count($DB->request(['FROM' => DbPolicy::BLOCKS, 'WHERE' => ['tag' => $tag]])) === 1;
     }
 
-    public function saveBlock(string $tag, string $label, string $area, string $areaLabel, string $client, bool $active): void
+    public function findBlock(int $id): ?array
     {
         global $DB;
-        $data = ['label' => $label, 'area' => $area, 'area_label' => $areaLabel,
-            'oauthclients_identifier' => $client, 'is_active' => $active ? 1 : 0];
-        if ($this->blockExists($tag)) {
-            $DB->update(DbPolicy::BLOCKS, $data, ['tag' => $tag]);
-        } else {
-            $DB->insert(DbPolicy::BLOCKS, ['tag' => $tag] + $data);
+
+        return $DB->request(['FROM' => DbPolicy::BLOCKS, 'WHERE' => ['id' => $id]])->current() ?: null;
+    }
+
+    public function saveBlock(?int $id, string $tag, string $label, string $area, string $areaLabel, string $client): ?string
+    {
+        global $DB;
+        $data = ['tag' => $tag, 'label' => $label, 'area' => $area, 'area_label' => $areaLabel,
+            'oauthclients_identifier' => $client];
+        $error = 'Não foi possível salvar o bloco.';
+        if ($id === null) {
+            if ($this->blockExists($tag)) {
+                return 'Já existe um bloco com essa etiqueta.';
+            }
+
+            return $DB->insert(DbPolicy::BLOCKS, $data + ['is_active' => 1]) ? null : $error;
         }
+
+        $DB->beginTransaction();
+        $committed = false;
+        try {
+            $block = $DB->doQuery('SELECT `tag` FROM `' . DbPolicy::BLOCKS . '` WHERE `id` = ' . $id . ' FOR UPDATE')->fetch_assoc();
+            if (!$block) {
+                return 'Bloco inexistente.';
+            }
+            $duplicate = $DB->request(['FROM' => DbPolicy::BLOCKS, 'WHERE' => ['tag' => $tag, 'NOT' => ['id' => $id]]])->current();
+            if ($duplicate) {
+                return 'Já existe um bloco com essa etiqueta.';
+            }
+            if (!$DB->update(DbPolicy::BLOCKS, $data, ['id' => $id])) {
+                return $error;
+            }
+            if ($block['tag'] !== $tag) {
+                // Permissions and existing approvals still reference the block by tag.
+                foreach ([DbPolicy::PERMISSIONS, DbRequestStore::TABLE] as $table) {
+                    if (!$DB->update($table, ['tag' => $tag], ['tag' => $block['tag']])) {
+                        return $error;
+                    }
+                }
+            }
+            $DB->commit();
+            $committed = true;
+
+            return null;
+        } finally {
+            if (!$committed) {
+                $DB->rollBack();
+            }
+        }
+    }
+
+    public function setBlockActive(int $id, bool $active): bool
+    {
+        global $DB;
+
+        return $DB->update(DbPolicy::BLOCKS, ['is_active' => (int) $active], ['id' => $id]);
     }
 
     public function deleteBlock(string $tag): void
