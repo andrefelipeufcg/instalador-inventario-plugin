@@ -38,7 +38,7 @@ O atalho de aprovação aparece na interface central quando o perfil ativo tem p
 
 O `plugin.xml` contém os metadados do catálogo do GLPI, incluindo o ícone `logo.png` e as versões disponíveis.
 
-Para preparar uma release, alinhe a versão em `setup.php` com uma entrada em `plugin.xml` e envie a tag correspondente ao commit revisado (por exemplo, `v0.1.0`). O GitHub Actions valida os metadados, roda o lint e os testes e publica `glpi-instaladorinventarioplugin-v0.1.0.zip`. Tags com sufixo geram pré-releases. O workflow não altera commits nem tags.
+Para publicar uma release, envie a tag do commit revisado (por exemplo, `v1.0.0`). O GitHub Actions roda o lint e os testes, usa a tag para atualizar `setup.php` e `plugin.xml` na cópia empacotada e publica `glpi-instaladorinventarioplugin-v1.0.0.zip`. Não é preciso alterar a versão manualmente antes de criar a tag. Tags com sufixo geram pré-releases. O workflow não altera a branch, não cria commits e não move tags.
 
 Para instalar manualmente, baixe o ZIP da release, extraia a pasta `instaladorinventarioplugin` em `plugins/` e instale/ative pelo GLPI. A release no GitHub não cadastra o plugin automaticamente no catálogo do GLPI.
 

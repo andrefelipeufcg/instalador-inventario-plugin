@@ -22,7 +22,6 @@ jobs:
           TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          php .github/scripts/validate-release.php "$TAG" "$REPOSITORY"
           find front src tests -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
           php -l setup.php
           php -l hook.php
@@ -31,6 +30,8 @@ jobs:
           package="$RUNNER_TEMP/plugin-package"
           mkdir -p "$package/instaladorinventarioplugin"
           cp -R setup.php hook.php composer.json plugin.xml logo.png README.md front src templates "$package/instaladorinventarioplugin/"
+          php .github/scripts/prepare-release.php "$TAG" "$REPOSITORY" "$package/instaladorinventarioplugin"
+          php -l "$package/instaladorinventarioplugin/setup.php"
           cd "$package"
           zip -qr "$GITHUB_WORKSPACE/glpi-instaladorinventarioplugin-${TAG}.zip" instaladorinventarioplugin/
       - uses: actions/upload-artifact@v4
