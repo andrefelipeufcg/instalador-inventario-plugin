@@ -45,6 +45,24 @@ final class DbRequestStore implements RequestStore
         return ['code' => substr($code, 0, 5) . '-' . substr($code, 5), 'machine' => $row['machine'], 'ip' => $row['ip']];
     }
 
+    /** @return list<array{machine:string, code:string}> */
+    public function listPending(int $now): array
+    {
+        global $DB;
+        $pending = [];
+        foreach ($DB->request([
+            'SELECT' => ['machine', 'code'],
+            'FROM' => self::TABLE,
+            'WHERE' => ['tag' => null, 'expires' => ['>', $now]],
+            'ORDER' => ['id DESC'],
+        ]) as $row) {
+            $code = $row['code'];
+            $pending[] = ['machine' => $row['machine'], 'code' => substr($code, 0, 5) . '-' . substr($code, 5)];
+        }
+
+        return $pending;
+    }
+
     public function aprove(string $code, string $tag, int $usersId, int $profilesId, int $now): bool
     {
         global $DB;

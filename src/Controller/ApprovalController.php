@@ -9,6 +9,7 @@ use Glpi\Security\Attribute\SecurityStrategy;
 use GlpiPlugin\Instaladorinventarioplugin\Audit;
 use GlpiPlugin\Instaladorinventarioplugin\Csrf;
 use GlpiPlugin\Instaladorinventarioplugin\Db\DbPolicy;
+use GlpiPlugin\Instaladorinventarioplugin\Db\DbRequestStore;
 use GlpiPlugin\Instaladorinventarioplugin\PairingException;
 use GlpiPlugin\Instaladorinventarioplugin\PairingService;
 use GlpiPlugin\Instaladorinventarioplugin\Services;
@@ -77,17 +78,25 @@ final class ApprovalController extends AbstractController
         }
         $area = isset($areas[$area]) ? $area : null;
         $leaves = array_filter($choices, static fn (array $b): bool => $b['area'] === $area);
+        $canConfigure = \Session::haveRight('config', UPDATE);
+        $showQueue = $canConfigure && $choices !== [] && $pending === null && !$authorizationRegistered;
 
-        return $this->render('@instaladorinventarioplugin/aprove.html.twig', [
+        $response = $this->render('@instaladorinventarioplugin/aprove.html.twig', [
             'choices' => $choices, 'code' => $code, 'pending' => $pending, 'message' => $message,
             'authorization_registered' => $authorizationRegistered,
+            'show_pending_installations' => $showQueue,
+            'pending_installations' => $showQueue ? (new DbRequestStore())->listPending(time()) : [],
             'areas' => $areas, 'area' => $area, 'leaves' => $leaves,
             'action_url' => Settings::webPath(self::PATH),
-            'back_url' => \Session::haveRight('config', UPDATE)
+            'back_url' => $canConfigure
                 ? Settings::webPath('/admin')
                 : $CFG_GLPI['root_doc'] . '/front/central.php',
             'csrf' => Csrf::token(), 'glpi_csrf' => Csrf::glpiToken(),
         ]);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->headers->set('Referrer-Policy', 'no-referrer');
+
+        return $response;
     }
 
     private function profileId(): int

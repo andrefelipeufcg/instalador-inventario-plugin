@@ -49,6 +49,33 @@
             </form>
         {% endif %}
     {% else %}
+        {% if show_pending_installations %}
+        <section class="card card-body mb-3" aria-labelledby="pending-installations">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h2 id="pending-installations" class="h3 mb-0">Instalações pendentes</h2>
+                <a href="{{ action_url }}" class="btn btn-outline-secondary">Atualizar lista</a>
+            </div>
+            {% if pending_installations %}
+                <div class="table-responsive">
+                    <table class="table mb-0">
+                        <thead><tr><th scope="col">Computador</th><th scope="col">Código</th><th scope="col">Status</th><th scope="col">Ação</th></tr></thead>
+                        <tbody>
+                        {% for installation in pending_installations %}
+                            <tr>
+                                <td>{{ installation.machine }}</td>
+                                <td><code>{{ installation.code }}</code></td>
+                                <td>Aguardando aprovação</td>
+                                <td><a class="btn btn-outline-primary btn-sm" href="{{ action_url }}?codigo={{ installation.code|url_encode }}">Conferir computador</a></td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-muted mb-0">Nenhuma instalação aguardando aprovação.</p>
+            {% endif %}
+        </section>
+        {% endif %}
         <form method="get" action="{{ action_url }}" class="card card-body">
             <label class="form-label">Código exibido no instalador
                 <input required name="codigo" maxlength="11" autocomplete="off" class="form-control" value="{{ code }}">
