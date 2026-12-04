@@ -34,6 +34,14 @@ Configurar > Plugins > Instalador de inventário (exige o direito de configuraç
 
 O atalho de aprovação aparece na interface central quando o perfil ativo tem pelo menos um bloco ativo liberado. Não dá acesso à administração do plugin. A fila global e a exclusão de solicitações continuam restritas a perfis que também podem atualizar a configuração do GLPI.
 
+## Empacotamento e releases
+
+O `plugin.xml` contém os metadados do catálogo do GLPI, incluindo o ícone `logo.png` e as versões disponíveis.
+
+Para preparar uma release, alinhe a versão em `setup.php` com uma entrada em `plugin.xml` e envie a tag correspondente ao commit revisado (por exemplo, `v0.1.0`). O GitHub Actions valida os metadados, roda o lint e os testes e publica `glpi-instaladorinventarioplugin-v0.1.0.zip`. Tags com sufixo geram pré-releases. O workflow não altera commits nem tags.
+
+Para instalar manualmente, baixe o ZIP da release, extraia a pasta `instaladorinventarioplugin` em `plugins/` e instale/ative pelo GLPI. A release no GitHub não cadastra o plugin automaticamente no catálogo do GLPI.
+
 ## Pendências
 
 - Instalar e testar em um GLPI (homologação): rotas, templates e proteção CSRF. As rotas `/api/` são registradas como sem estado (`SessionManager::registerPluginStatelessPath`), o que dispensa sessão e token CSRF no GLPI 11 e 12.

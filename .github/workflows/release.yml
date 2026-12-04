@@ -1,0 +1,69 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: dom, mbstring
+      - name: Validate and package plugin
+        env:
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          php .github/scripts/validate-release.php "$TAG" "$REPOSITORY"
+          find front src tests -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
+          php -l setup.php
+          php -l hook.php
+          php tests/core.php
+
+          package="$RUNNER_TEMP/plugin-package"
+          mkdir -p "$package/instaladorinventarioplugin"
+          cp -R setup.php hook.php composer.json plugin.xml logo.png README.md front src templates "$package/instaladorinventarioplugin/"
+          cd "$package"
+          zip -qr "$GITHUB_WORKSPACE/glpi-instaladorinventarioplugin-${TAG}.zip" instaladorinventarioplugin/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-package
+          path: glpi-instaladorinventarioplugin-${{ github.ref_name }}.zip
+          if-no-files-found: error
+
+  release:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-package
+      - name: Generate and filter release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="$TAG" -f configuration_file_path='.github/release.yml' --jq .body > RELEASE_NOTES.md
+          sed -i -E '/^[[:space:]]*\*[[:space:]]*chore:[[:space:]]*auto-bump version to[[:space:]]/d' RELEASE_NOTES.md
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=()
+          if [[ "$TAG" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$TAG" "glpi-instaladorinventarioplugin-${TAG}.zip" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file RELEASE_NOTES.md "${flags[@]}"
