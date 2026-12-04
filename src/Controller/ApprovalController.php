@@ -51,6 +51,19 @@ final class ApprovalController extends AbstractController
             throw new AccessDeniedHttpException();
         }
         $choices = (new DbPolicy())->blocksFor($this->profileId());
+        if ((string) $request->request->get('action') === 'delete') {
+            if (!\Session::haveRight('config', UPDATE) || $choices === []) {
+                throw new AccessDeniedHttpException();
+            }
+            $code = PairingService::cleanCode((string) $request->request->get('codigo'));
+            $deleted = $code !== '' && (new DbRequestStore())->deletePending($code);
+            if ($deleted) {
+                Audit::log('request_deleted', ['user' => $this->userId(), 'profile' => $this->profileId()]);
+            }
+            $message = $deleted ? 'Solicitação removida da fila.' : 'Código inválido, aprovado ou expirado.';
+
+            return $this->page($choices, '', null, '', $message);
+        }
         $message = null;
         $tag = (string) $request->request->get('destination');
         try {

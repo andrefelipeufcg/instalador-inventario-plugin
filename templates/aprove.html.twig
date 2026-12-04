@@ -9,7 +9,7 @@
     {% endif %}
 
     {% if authorization_registered %}
-        <div class="alert alert-info" role="status">Autorização registrada. Volte ao computador.</div>
+        <div class="alert alert-info" role="status">Autorização registrada. Volte à instalação.</div>
     {% elseif not choices %}
         <p>O perfil ativo não tem blocos autorizados. Peça a um administrador para liberar os blocos em Configurar &gt; Plugins &gt; Instalador de inventário.</p>
     {% elseif pending %}
@@ -49,6 +49,12 @@
             </form>
         {% endif %}
     {% else %}
+        <form method="get" action="{{ action_url }}" class="card card-body mb-3">
+            <label class="form-label">Código exibido no instalador
+                <input required name="codigo" maxlength="11" autocomplete="off" class="form-control" value="{{ code }}">
+            </label>
+            <div><button class="btn btn-primary mt-3">Conferir computador</button></div>
+        </form>
         {% if show_pending_installations %}
         <section class="card card-body mb-3" aria-labelledby="pending-installations">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -58,14 +64,27 @@
             {% if pending_installations %}
                 <div class="table-responsive">
                     <table class="table mb-0">
-                        <thead><tr><th scope="col">Computador</th><th scope="col">Código</th><th scope="col">Status</th><th scope="col">Ação</th></tr></thead>
+                        <thead><tr><th scope="col">Computador</th><th scope="col">Código</th><th scope="col">Solicitado em</th><th scope="col">Expira em</th><th scope="col">Status</th><th scope="col">Ação</th></tr></thead>
                         <tbody>
                         {% for installation in pending_installations %}
                             <tr>
                                 <td>{{ installation.machine }}</td>
                                 <td><code>{{ installation.code }}</code></td>
+                                <td>{{ installation.created_at }}</td>
+                                <td>{{ installation.expires_at }}</td>
                                 <td>Aguardando aprovação</td>
-                                <td><a class="btn btn-outline-primary btn-sm" href="{{ action_url }}?codigo={{ installation.code|url_encode }}">Conferir computador</a></td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <a class="btn btn-outline-primary btn-sm" href="{{ action_url }}?codigo={{ installation.code|url_encode }}">Conferir computador</a>
+                                        <form method="post" action="{{ action_url }}" class="d-inline" onsubmit="return confirm('Remover esta solicitação pendente?');">
+                                            <input type="hidden" name="csrf" value="{{ csrf }}">
+                                            {% if glpi_csrf %}<input type="hidden" name="_glpi_csrf_token" value="{{ glpi_csrf }}">{% endif %}
+                                            <input type="hidden" name="action" value="delete">
+                                            <input type="hidden" name="codigo" value="{{ installation.code }}">
+                                            <button class="btn btn-outline-danger btn-sm">Excluir</button>
+                                        </form>
+                                    </div>
+                                </td>
                             </tr>
                         {% endfor %}
                         </tbody>
@@ -76,12 +95,6 @@
             {% endif %}
         </section>
         {% endif %}
-        <form method="get" action="{{ action_url }}" class="card card-body">
-            <label class="form-label">Código exibido no instalador
-                <input required name="codigo" maxlength="11" autocomplete="off" class="form-control" value="{{ code }}">
-            </label>
-            <div><button class="btn btn-primary mt-3">Conferir computador</button></div>
-        </form>
     {% endif %}
 
     <div class="text-center mt-3">

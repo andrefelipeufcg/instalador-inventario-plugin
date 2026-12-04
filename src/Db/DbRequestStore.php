@@ -2,6 +2,7 @@
 
 namespace GlpiPlugin\Instaladorinventarioplugin\Db;
 
+use GlpiPlugin\Instaladorinventarioplugin\PairingService;
 use GlpiPlugin\Instaladorinventarioplugin\RequestStore;
 
 final class DbRequestStore implements RequestStore
@@ -45,22 +46,37 @@ final class DbRequestStore implements RequestStore
         return ['code' => substr($code, 0, 5) . '-' . substr($code, 5), 'machine' => $row['machine'], 'ip' => $row['ip']];
     }
 
-    /** @return list<array{machine:string, code:string}> */
+    /** @return list<array{machine:string, code:string, created_at:string, expires_at:string}> */
     public function listPending(int $now): array
     {
         global $DB;
         $pending = [];
         foreach ($DB->request([
-            'SELECT' => ['machine', 'code'],
+            'SELECT' => ['machine', 'code', 'expires'],
             'FROM' => self::TABLE,
             'WHERE' => ['tag' => null, 'expires' => ['>', $now]],
             'ORDER' => ['id DESC'],
         ]) as $row) {
             $code = $row['code'];
-            $pending[] = ['machine' => $row['machine'], 'code' => substr($code, 0, 5) . '-' . substr($code, 5)];
+            $expires = (int) $row['expires'];
+            $createdAt = $expires - PairingService::TTL;
+            $pending[] = [
+                'machine' => $row['machine'],
+                'code' => substr($code, 0, 5) . '-' . substr($code, 5),
+                'created_at' => date('d/m/Y H:i:s', $createdAt),
+                'expires_at' => date('d/m/Y H:i:s', $expires),
+            ];
         }
 
         return $pending;
+    }
+
+    public function deletePending(string $code): bool
+    {
+        global $DB;
+        $DB->delete(self::TABLE, ['code' => $code, 'tag' => null]);
+
+        return $DB->affectedRows() === 1;
     }
 
     public function aprove(string $code, string $tag, int $usersId, int $profilesId, int $now): bool
