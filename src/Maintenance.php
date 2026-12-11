@@ -15,7 +15,7 @@ final class Maintenance
     public static function cronPurge(\CronTask $task): int
     {
         $now = time();
-        (new DbRequestStore())->purgeExpired($now);
+        (new DbRequestStore())->purgeExpired($now - PairingService::RETENTION);
         (new DbCounterStore())->purgeBefore($now - 86400);
 
         return 1;

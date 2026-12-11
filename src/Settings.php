@@ -33,6 +33,18 @@ final class Settings
         \Config::setConfigurationValues(self::CONTEXT, ['enabled' => $enabled ? 1 : 0, 'server_url' => $serverUrl]);
     }
 
+    /** @return array<string,int> */
+    public static function limits(): array
+    {
+        return Limits::from(\Config::getConfigurationValues(self::CONTEXT));
+    }
+
+    /** @param array<string,int> $limits valores já validados */
+    public static function saveLimits(array $limits): void
+    {
+        \Config::setConfigurationValues(self::CONTEXT, $limits);
+    }
+
     public static function isValidInventoryUrl(string $url): bool
     {
         $parts = parse_url($url);

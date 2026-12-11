@@ -20,6 +20,33 @@
         <div><button class="btn btn-primary mt-2">Salvar</button></div>
     </form>
 
+    <section class="card card-body mb-3">
+        <h3>Limites</h3>
+        <p class="text-muted">Uma origem é um endereço IPv4 ou uma rede IPv6 /64; computadores atrás do mesmo NAT contam como uma só origem.</p>
+        <form method="post" action="{{ action_url }}">
+            {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'save_limits'} %}
+            {% set help = {
+                max_pending_per_origin: 'Parte da fila disponível para cada origem.',
+                claim_limit_per_minute: 'Cada computador em espera consulta cerca de 12 vezes por minuto.',
+                request_ttl_minutes: 'Prazo para o técnico aprovar.'
+            } %}
+            <div class="row g-3">
+                {% for key, label in limit_labels %}
+                    <div class="col-md-4">
+                        <label for="instalador-{{ key }}" class="form-label">{{ label }}</label>
+                        <input id="instalador-{{ key }}" type="number" name="{{ key }}" class="form-control" value="{{ limits[key] }}" min="{{ limit_spec[key][1] }}" max="{{ limit_spec[key][2] }}" step="1" required aria-describedby="instalador-{{ key }}-help">
+                        <div id="instalador-{{ key }}-help" class="form-text">{{ help[key] ?? '' }} Padrão: {{ limit_spec[key][0] }}. Faixa: {{ limit_spec[key][1] }} a {{ limit_spec[key][2] }}.</div>
+                    </div>
+                {% endfor %}
+            </div>
+            <div><button class="btn btn-primary mt-3">Salvar limites</button></div>
+        </form>
+        <form method="post" action="{{ action_url }}" class="mt-2">
+            {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'reset_limits'} %}
+            <button class="btn btn-outline-secondary">Restaurar padrão</button>
+        </form>
+    </section>
+
     <form id="block-form" method="post" action="{{ action_url }}" class="card card-body mb-3">
         {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'save_block'} %}
         {% if editing_block %}

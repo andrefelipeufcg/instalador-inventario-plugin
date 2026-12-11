@@ -15,12 +15,44 @@ Estado: **esqueleto**. O núcleo tem testes (`php tests/core.php`); controllers,
 - Só existem duas rotas sem login; nenhuma entrega credencial sem aprovação prévia.
 - A entrega exige a chave longa do dispositivo; o código curto só serve para o técnico conferir a máquina.
 - Uso único: ler e apagar a solicitação acontece em um `DELETE` atômico; a segunda tentativa recebe `410`.
-- A autorização é reavaliada na entrega (perfil ou bloco revogado, cliente inativo ou sem o escopo exclusivo `inventory` nega o envio).
+- A autorização é reavaliada na entrega (perfil ou bloco revogado, técnico que aprovou desativado ou sem aquele perfil, cliente inativo ou sem o escopo exclusivo `inventory` nega o envio).
+- A permissão vale por perfil, em qualquer entidade em que o usuário o tenha. Para separar equipes, use perfis distintos para cada uma.
 - Só são elegíveis clientes OAuth ativos cujo único escopo é `inventory` (o cliente do SSO nunca é entregue).
-- O secret é decifrado com `GLPIKey` só no momento da entrega; nada é copiado nem registrado.
-- Validade de 10 minutos, no máximo 2000 solicitações pendentes, limite por IP (20 criações/10 min, 120 consultas/min) e limite de consultas de código por técnico.
+- As credenciais são lidas do GLPI só no momento da entrega e não são gravadas pelo plugin.
+- Fila com teto total e por origem, limite de frequência nas duas rotas (ver **Limites**) e limite de consultas de código por técnico.
 - Interruptor "Aceitar solicitações" desligado por padrão. Log em `files/_log/instaladorinventarioplugin.log` sem segredos.
-- Recomendado: `allowed_ips` nos clientes OAuth, um cliente por bloco e `limit_req` no proxy para `/plugins/instaladorinventarioplugin/api/`.
+- Recomendado: `allowed_ips` nos clientes OAuth, um cliente por bloco e as proteções de infraestrutura abaixo.
+
+## Limites
+
+Ajustáveis em **Configurar > Plugins > Instalador de inventário**, seção **Limites**, por quem tem o direito de configuração do GLPI. A instalação grava os valores padrão, e a atualização mantém os valores já ajustados. **Restaurar padrão** grava de novo os valores padrão. Valores fora da faixa são recusados. Cada alteração é registrada em `files/_log/instaladorinventarioplugin.log` com data e usuário. Uma *origem* é um endereço IPv4 ou uma rede IPv6 /64.
+
+| Parâmetro | Padrão | Faixa |
+|---|---|---|
+| Limite de solicitações pendentes | 2000 | 10–20000 |
+| Solicitações pendentes por origem | 2000 | 1–20000 (até o limite total) |
+| Novas solicitações por origem no período | 20 | 1–5000 |
+| Período das novas solicitações (min) | 10 | 1–60 |
+| Consultas por origem a cada minuto | 120 | 20–10000 |
+| Consultas de código por técnico a cada minuto | 30 | 5–600 |
+| Validade da solicitação (min) | 10 | 5–60 |
+
+**Dimensionamento com NAT ou instalação em massa:** para N computadores atrás de um mesmo endereço, use pendentes por origem ≥ N, novas solicitações ≥ 1,5 × N e consultas por minuto ≥ 12 × N, e o total acima da soma dos lotes simultâneos. A aprovação é individual: se não der para aprovar N dentro da validade, aumente a validade ou divida em lotes.
+
+Respostas recusadas: `429` com `Retry-After` e `reason` (`rate_limit`, `origin_queue_full`, `queue_full` ou `busy`). O instalador espera e tenta de novo até três vezes. Solicitações expiradas não contam para os limites; são mantidas por 1 hora, só para informar o motivo ao técnico, e depois apagadas. A criação usa uma trava nomeada do MariaDB/MySQL (`GET_LOCK`), que vale para um servidor de banco; em cluster com várias escritas (Galera) o teto pode ser excedido por poucas unidades. Cada recusa é registrada no máximo uma vez a cada 10 minutos por origem e motivo.
+
+### Proxy reverso e infraestrutura
+
+O plugin usa o endereço que o GLPI informa para a requisição e não lê cabeçalhos enviados pelo cliente. Atrás de um proxy reverso, todos os computadores aparecem com o endereço do proxy e dividem os mesmos limites, a menos que o endereço real seja restaurado:
+
+- GLPI 11: no servidor web, com [`mod_remoteip`](https://httpd.apache.org/docs/2.4/mod/mod_remoteip.html) (Apache) ou [`realip`](https://nginx.org/en/docs/http/ngx_http_realip_module.html) (Nginx), confiando somente no endereço do proxy.
+- GLPI 12: também há `GLPI_TRUSTED_REVERSE_PROXIES` ([Symfony: proxies confiáveis](https://symfony.com/doc/current/deployment/proxies.html)).
+
+Complementos recomendados, fora do plugin: [`limit_req`](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html) ou equivalente em `/plugins/instaladorinventarioplugin/api/` (com rajada compatível com o maior lote), limite de conexões e monitoramento do log. Os limites do plugin complementam, e não substituem, os limites do proxy. A aprovação do técnico continua obrigatória.
+
+## Atualização
+
+Copie a nova versão sobre `plugins/instaladorinventarioplugin` e use **Atualizar** em Configurar > Plugins. A atualização acrescenta colunas à tabela de solicitações e preserva blocos, permissões e configuração. Atualize o plugin antes de distribuir instaladores novos; instaladores anteriores continuam funcionando, mas não repetem uma solicitação recusada, esperam no máximo 10 minutos e consultam cerca de 20 vezes por minuto (considere isso no limite de consultas).
 
 ## Configuração
 
@@ -38,7 +70,9 @@ O atalho de aprovação aparece na interface central quando o perfil ativo tem p
 
 O `plugin.xml` contém os metadados do catálogo do GLPI, incluindo o ícone `logo.png` e as versões disponíveis.
 
-Para publicar uma release, envie a tag do commit revisado (por exemplo, `v1.0.0`). O GitHub Actions roda o lint e os testes, usa a tag para atualizar `setup.php` e `plugin.xml` na cópia empacotada e publica `glpi-instaladorinventarioplugin-v1.0.0.zip`. Não é preciso alterar a versão manualmente antes de criar a tag. Tags com sufixo geram pré-releases. O workflow não altera a branch, não cria commits e não move tags.
+As Actions do workflow são fixadas por SHA de commit, com a versão em comentário. Para atualizar uma delas, confira a release no repositório oficial, obtenha o SHA com `gh api repos/<dono>/<action>/commits/<tag> --jq .sha` e revise o diff entre as versões ([GitHub: uso seguro](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions)).
+
+Para publicar uma release, envie a tag do commit revisado (por exemplo, `v1.0.0`). O GitHub Actions usa a tag para atualizar `setup.php` e `plugin.xml`, faz o commit `chore: auto-bump version to 1.0.0` na branch `chore/bump-v1.0.0`, move a tag para esse commit e abre um PR para a `main`; depois roda o lint e os testes e publica `glpi-instaladorinventarioplugin-v1.0.0.zip`. Não é preciso alterar a versão manualmente antes de criar a tag. Faça o merge do PR de versão depois da release. Tags com sufixo (por exemplo, `v1.0.0-hom`) geram pré-releases e também abrem o PR de versão. O repositório precisa permitir que o GitHub Actions crie pull requests (Settings > Actions > General).
 
 Para instalar manualmente, baixe o ZIP da release, extraia a pasta `instaladorinventarioplugin` em `plugins/` e instale/ative pelo GLPI. A release no GitHub não cadastra o plugin automaticamente no catálogo do GLPI.
 

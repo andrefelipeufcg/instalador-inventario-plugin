@@ -6,6 +6,7 @@ use Glpi\Controller\AbstractController;
 use Glpi\Http\Firewall;
 use Glpi\Security\Attribute\SecurityStrategy;
 use GlpiPlugin\Instaladorinventarioplugin\Audit;
+use GlpiPlugin\Instaladorinventarioplugin\FixedWindowLimiter;
 use GlpiPlugin\Instaladorinventarioplugin\PairingException;
 use GlpiPlugin\Instaladorinventarioplugin\Services;
 use GlpiPlugin\Instaladorinventarioplugin\Settings;
@@ -26,7 +27,9 @@ final class PublicApiController extends AbstractController
     #[SecurityStrategy(Firewall::STRATEGY_NO_CHECK)]
     public function create(Request $request): Response
     {
-        return $this->guard($request, 'create', 20, 600, function (int $now) use ($request): array {
+        $limits = Settings::limits();
+
+        return $this->guard($request, 'create', $limits['create_limit'], $limits['create_window_minutes'] * 60, function (int $now) use ($request): array {
             $data = $this->jsonBody($request);
             $machine = is_array($data) ? ($data['machine'] ?? null) : null;
             if (!is_string($machine)) {
@@ -43,7 +46,7 @@ final class PublicApiController extends AbstractController
     #[SecurityStrategy(Firewall::STRATEGY_NO_CHECK)]
     public function claim(Request $request): Response
     {
-        return $this->guard($request, 'claim', 120, 60, function (int $now) use ($request): array {
+        return $this->guard($request, 'claim', Settings::limits()['claim_limit_per_minute'], 60, function (int $now) use ($request): array {
             // O corpo vem primeiro: Apache + PHP-FPM costuma descartar o cabeçalho Authorization.
             $data = $this->jsonBody($request);
             $device = is_array($data) && is_string($data['device'] ?? null) ? $data['device'] : '';
@@ -77,23 +80,35 @@ final class PublicApiController extends AbstractController
             if (!Settings::enabled()) {
                 throw new PairingException(503);
             }
-            if (!Services::limiter()->allow($bucket, $ip, $limit, $window, $now)) {
-                Audit::log('throttled', ['ip' => $ip, 'route' => $bucket]);
-                throw new PairingException(429);
+            if (!Services::limiter()->allow($bucket, FixedWindowLimiter::network($ip), $limit, $window, $now)) {
+                throw new PairingException(429, 'rate_limit', FixedWindowLimiter::retryAfter($window, $now));
             }
             [$status, $body] = $handler($now);
         } catch (PairingException $e) {
             if (in_array($e->status, [401, 403, 429], true)) {
-                Audit::log('denied', ['ip' => $ip, 'route' => $bucket, 'status' => $e->status]);
+                $this->logRefusal($ip, $bucket, $e, $now);
             }
-            [$status, $body] = [$e->status, ['error' => $e->status]];
+            [$status, $body] = [$e->status, ['error' => $e->status] + ($e->reason === '' ? [] : ['reason' => $e->reason])];
+            $retryAfter = $e->retryAfter;
         }
         $response = new JsonResponse($body, $status);
+        if (!empty($retryAfter)) {
+            $response->headers->set('Retry-After', (string) $retryAfter);
+        }
         $response->headers->set('Cache-Control', 'no-store');
         $response->headers->set('Pragma', 'no-cache');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
 
         return $response;
+    }
+
+    /** Uma linha por origem e motivo a cada 10 minutos; a fila cheia é registrada uma vez, sem separar por origem. */
+    private function logRefusal(string $ip, string $route, PairingException $e, int $now): void
+    {
+        $origin = $e->reason === 'queue_full' ? '' : FixedWindowLimiter::network($ip);
+        if (Services::limiter()->allow('log', md5("$route|{$e->status}|{$e->reason}|$origin"), 1, 600, $now)) {
+            Audit::log('denied', ['ip' => $ip, 'route' => $route, 'status' => $e->status, 'reason' => $e->reason]);
+        }
     }
 
     private function jsonBody(Request $request): mixed

@@ -4,12 +4,19 @@ namespace GlpiPlugin\Instaladorinventarioplugin;
 
 interface RequestStore
 {
-    public function purgeExpired(int $now): void;
+    /** Executa $operation sem concorrência com outra chamada deste método. */
+    public function exclusively(callable $operation): mixed;
 
-    /** Solicitações ainda válidas, aprovadas ou não. */
-    public function countPending(int $now): int;
+    /** Remove as solicitações que expiraram até $before. */
+    public function purgeExpired(int $before): void;
 
-    public function insert(string $deviceHash, string $code, string $machine, string $ip, int $expires): void;
+    /** Solicitações ainda válidas, aprovadas ou não; de todas as origens quando $origin é null. */
+    public function countPending(int $now, ?string $origin = null): int;
+
+    public function insert(string $deviceHash, string $code, string $machine, string $ip, string $origin, int $created, int $expires): void;
+
+    /** Solicitação não aprovada cujo prazo terminou. */
+    public function isExpired(string $code, int $now): bool;
 
     /** @return array{code:string, machine:string, ip:string}|null Só solicitações ainda não aprovadas. */
     public function findPendingByCode(string $code, int $now): ?array;
@@ -17,7 +24,7 @@ interface RequestStore
     /** Aprova de forma atômica; false se a solicitação não existe, expirou ou já foi aprovada. */
     public function aprove(string $code, string $tag, int $usersId, int $profilesId, int $now): bool;
 
-    /** @return array{tag:?string, profiles_id:?int}|null */
+    /** @return array{tag:?string, users_id:?int, profiles_id:?int}|null */
     public function findByDevice(string $deviceHash, int $now): ?array;
 
     /** Remove a solicitação aprovada; true somente para quem de fato a removeu (garante uso único). */

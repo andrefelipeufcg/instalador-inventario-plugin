@@ -17,6 +17,7 @@ use GlpiPlugin\Instaladorinventarioplugin\AuthorizationPolicy;
 use GlpiPlugin\Instaladorinventarioplugin\CounterStore;
 use GlpiPlugin\Instaladorinventarioplugin\CredentialProvider;
 use GlpiPlugin\Instaladorinventarioplugin\FixedWindowLimiter;
+use GlpiPlugin\Instaladorinventarioplugin\Limits;
 use GlpiPlugin\Instaladorinventarioplugin\PairingException;
 use GlpiPlugin\Instaladorinventarioplugin\PairingService;
 use GlpiPlugin\Instaladorinventarioplugin\RequestStore;
@@ -27,19 +28,43 @@ final class MemoryStore implements RequestStore
     /** @var array<string, array<string,mixed>> */
     public array $rows = [];
 
-    public function purgeExpired(int $now): void
+    public bool $locked = false;
+    public bool $insertedUnlocked = false;
+
+    public function exclusively(callable $operation): mixed
     {
-        $this->rows = array_filter($this->rows, static fn ($r) => $r['expires'] > $now);
+        $this->locked = true;
+        try {
+            return $operation();
+        } finally {
+            $this->locked = false;
+        }
     }
 
-    public function countPending(int $now): int
+    public function purgeExpired(int $before): void
     {
-        return count(array_filter($this->rows, static fn ($r) => $r['expires'] > $now));
+        $this->rows = array_filter($this->rows, static fn ($r) => $r['expires'] > $before);
     }
 
-    public function insert(string $deviceHash, string $code, string $machine, string $ip, int $expires): void
+    public function countPending(int $now, ?string $origin = null): int
     {
-        $this->rows[$deviceHash] = compact('code', 'machine', 'ip', 'expires') + ['tag' => null, 'profiles_id' => null];
+        return count(array_filter($this->rows, static fn ($r) => $r['expires'] > $now && ($origin === null || $r['origin'] === $origin)));
+    }
+
+    public function insert(string $deviceHash, string $code, string $machine, string $ip, string $origin, int $created, int $expires): void
+    {
+        $this->insertedUnlocked = $this->insertedUnlocked || !$this->locked;
+        $this->rows[$deviceHash] = compact('code', 'machine', 'ip', 'origin', 'expires') + ['tag' => null, 'users_id' => null, 'profiles_id' => null];
+    }
+
+    public function isExpired(string $code, int $now): bool
+    {
+        foreach ($this->rows as $r) {
+            if ($r['code'] === $code && $r['tag'] === null && $r['expires'] <= $now) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function findPendingByCode(string $code, int $now): ?array
@@ -57,6 +82,7 @@ final class MemoryStore implements RequestStore
         foreach ($this->rows as $h => $r) {
             if ($r['code'] === $code && $r['tag'] === null && $r['expires'] > $now) {
                 $this->rows[$h]['tag'] = $tag;
+                $this->rows[$h]['users_id'] = $usersId;
                 $this->rows[$h]['profiles_id'] = $profilesId;
                 return true;
             }
@@ -67,7 +93,7 @@ final class MemoryStore implements RequestStore
     public function findByDevice(string $deviceHash, int $now): ?array
     {
         $r = $this->rows[$deviceHash] ?? null;
-        return $r !== null && $r['expires'] > $now ? ['tag' => $r['tag'], 'profiles_id' => $r['profiles_id']] : null;
+        return $r !== null && $r['expires'] > $now ? ['tag' => $r['tag'], 'users_id' => $r['users_id'], 'profiles_id' => $r['profiles_id']] : null;
     }
 
     public function consume(string $deviceHash): bool
@@ -88,6 +114,14 @@ final class Policy implements AuthorizationPolicy
     public function blocksFor(int $profilesId): array
     {
         return $this->byProfile[$profilesId] ?? [];
+    }
+
+    /** @var list<string> "usuário|perfil" sem o perfil */
+    public array $withoutProfile = [];
+
+    public function userHasProfile(int $usersId, int $profilesId): bool
+    {
+        return !in_array("$usersId|$profilesId", $this->withoutProfile, true);
     }
 }
 
@@ -132,13 +166,13 @@ function status(callable $fn): int
     }
 }
 
-function fixture(): array
+function fixture(array $limits = []): array
 {
     $store = new MemoryStore();
     $policy = new Policy();
     $policy->byProfile[7] = ['STI-AA' => ['label' => 'Bloco AA', 'area' => 'STI', 'area_label' => 'STI', 'client' => 'client-aa']];
     $credentials = new Credentials();
-    return [new PairingService($store, $policy, $credentials, 'https://glpi.test/front/inventory.php'), $store, $policy, $credentials];
+    return [new PairingService($store, $policy, $credentials, 'https://glpi.test/front/inventory.php', $limits + Limits::from([])), $store, $policy, $credentials];
 }
 
 $now = 1_000_000;
@@ -165,8 +199,13 @@ check('uso único: segunda entrega -> 410', status(fn () => $svc->claim($made['d
 [$svc, $store, $policy, $credentials] = fixture();
 $made = $svc->create('PC-2', '10.0.0.2', $now);
 $svc->aprove($made['code'], 'STI-AA', 1, 7, $now);
-check('solicitação expirada -> 410', status(fn () => $svc->claim($made['device'], $now + PairingService::TTL + 1)) === 410);
-check('expirada não pode ser aprovada', $svc->review($made['code'], $now + PairingService::TTL + 1) === null);
+check('solicitação expirada -> 410', status(fn () => $svc->claim($made['device'], $now + 601)) === 410);
+check('expirada não aparece na revisão', $svc->review($made['code'], $now + 601) === null);
+
+[$svc] = fixture();
+$made = $svc->create('PC-2', '10.0.0.2', $now);
+check('aprovar expirada -> 410', status(fn () => $svc->aprove($made['code'], 'STI-AA', 1, 7, $now + 601)) === 410);
+check('motivo da recusa é a expiração', $svc->isExpired($made['code'], $now + 601) && !$svc->isExpired($made['code'], $now));
 
 [$svc, $store, $policy, $credentials] = fixture();
 $made = $svc->create('PC-3', '10.0.0.3', $now);
@@ -181,11 +220,68 @@ check('503 não consome a solicitação', count($store->rows) === 1);
 $credentials->pair = ['client_id' => 'cid', 'client_secret' => 'sec'];
 check('recupera depois que a credencial volta', $svc->claim($made['device'], $now)['status'] === 'ok');
 
-[$svc, $store] = fixture();
-for ($i = 0; $i < PairingService::MAX_PENDING; $i++) {
-    $store->insert("h$i", "C$i", 'PC', '', $now + 100);
+[$svc, $store, $policy] = fixture();
+$made = $svc->create('PC-4', '10.0.0.4', $now);
+$svc->aprove($made['code'], 'STI-AA', 5, 7, $now);
+$policy->withoutProfile[] = '5|7';
+check('quem aprovou perdeu o perfil antes da entrega -> 403', status(fn () => $svc->claim($made['device'], $now)) === 403);
+$policy->withoutProfile = [];
+check('entrega volta a valer com o perfil restabelecido', $svc->claim($made['device'], $now)['status'] === 'ok');
+
+function reason(callable $fn): string
+{
+    try {
+        $fn();
+        return '';
+    } catch (PairingException $e) {
+        return $e->reason;
+    }
 }
-check('limite de solicitações pendentes -> 429', status(fn () => $svc->create('PC-9', '10.0.0.9', $now)) === 429);
+
+[$svc, $store] = fixture();
+for ($i = 0; $i < Limits::SPEC['max_pending'][0]; $i++) {
+    $store->insert("h$i", "C$i", 'PC', '', "origem$i", $now, $now + 100);
+}
+check('fila cheia -> 429 queue_full', reason(fn () => $svc->create('PC-9', '10.0.0.9', $now)) === 'queue_full');
+check('expiradas não ocupam a fila', status(fn () => $svc->create('PC-9', '10.0.0.9', $now + 101)) === 0);
+
+[$svc, $store] = fixture(['max_pending_per_origin' => 200]);
+$ok = 0;
+for ($i = 0; $i < 200; $i++) {
+    $ok += status(fn () => $svc->create("LAB-$i", '203.0.113.7', $now)) === 0 ? 1 : 0;
+}
+check('200 computadores atrás do mesmo IP são aceitos', $ok === 200);
+check('201º da mesma origem -> origin_queue_full', reason(fn () => $svc->create('LAB-200', '203.0.113.7', $now)) === 'origin_queue_full');
+check('outra origem continua aceita', status(fn () => $svc->create('PC-X', '198.51.100.1', $now)) === 0);
+check('inclusões acontecem dentro da seção exclusiva', !$store->insertedUnlocked);
+check('aprovação não depende do limite da origem', status(fn () => $svc->aprove(reset($store->rows)['code'], 'STI-AA', 1, 7, $now)) === 0);
+
+[$svc] = fixture(['max_pending_per_origin' => 1]);
+$svc->create('PC-A', '2001:db8:1:2::1', $now);
+check('IPv6 do mesmo /64 divide o limite de pendentes', status(fn () => $svc->create('PC-B', '2001:db8:1:2::2', $now)) === 429);
+
+[$svc] = fixture(['request_ttl_minutes' => 30]);
+$made = $svc->create('PC-T', '10.0.0.1', $now);
+check('validade configurável', $made['expires_in'] === 1800 && $svc->review($made['code'], $now + 1799) !== null);
+
+check('sem configuração valem os padrões originais', Limits::from([]) === [
+    'max_pending' => 2000, 'max_pending_per_origin' => 2000, 'create_limit' => 20, 'create_window_minutes' => 10,
+    'claim_limit_per_minute' => 120, 'review_limit_per_minute' => 30, 'request_ttl_minutes' => 10,
+]);
+check('limites ausentes ou inválidos usam o padrão', Limits::from(['max_pending' => 'x', 'create_limit' => '50'])['max_pending'] === 2000 && Limits::from(['create_limit' => '50'])['create_limit'] === 50);
+$form = array_map('strval', Limits::defaults());
+check('padrões gravados na instalação são os originais', Limits::defaults() === Limits::from([]));
+check('formulário com os padrões grava todos os limites', Limits::parseForm($form) === Limits::defaults());
+check('valor válido é gravado', Limits::parseForm(['create_limit' => ' 50 '] + $form)['create_limit'] === 50);
+foreach (['', '0', '-1', '5001', '1.5', 'abc', '1e3'] as $bad) {
+    check("valor inválido \"$bad\" é recusado com a faixa", str_contains((string) (is_string($r = Limits::parseForm(['create_limit' => $bad] + $form)) ? $r : ''), 'de 1 a 5000'));
+}
+check('campo ausente é recusado', is_string(Limits::parseForm(array_diff_key($form, ['create_limit' => 1]))));
+check('nenhum limite aceita 0', array_filter(Limits::SPEC, static fn ($s) => $s[1] < 1) === []);
+check('limite por origem acima do total é recusado', is_string(Limits::parseForm(['max_pending' => '100'] + $form)));
+check('limite por origem dentro do total é aceito', array_intersect_key(Limits::parseForm(['max_pending' => '100', 'max_pending_per_origin' => '50'] + $form), ['max_pending' => 1, 'max_pending_per_origin' => 1]) === ['max_pending' => 100, 'max_pending_per_origin' => 50]);
+check('todo limite tem rótulo', array_keys(Limits::LABELS) === array_keys(Limits::SPEC));
+check('Retry-After vai até a próxima janela', FixedWindowLimiter::retryAfter(600, 1_000_000) === 200);
 
 $limiter = new FixedWindowLimiter(new Counters());
 $allowed = 0;
@@ -195,6 +291,9 @@ for ($i = 0; $i < 25; $i++) {
 check('limitador bloqueia depois do limite', $allowed === 20);
 check('outro IP não é afetado', $limiter->allow('create', '10.0.0.2', 20, 600, $now));
 check('nova janela libera', $limiter->allow('create', '10.0.0.1', 20, 600, $now + 600));
+check('IPv6 do mesmo /64 usa a mesma chave', FixedWindowLimiter::network('2001:db8:1:2::1') === FixedWindowLimiter::network('2001:db8:1:2:ffff::9'));
+check('IPv6 de outro /64 usa outra chave', FixedWindowLimiter::network('2001:db8:1:2::1') !== FixedWindowLimiter::network('2001:db8:1:3::1'));
+check('IPv4 é mantido', FixedWindowLimiter::network('10.0.0.1') === '10.0.0.1' && FixedWindowLimiter::network('::ffff:10.0.0.1') === '10.0.0.1');
 
 check('escopo ["inventory"] é elegível', ScopePolicy::isInventoryOnly('["inventory"]'));
 check('cliente SSO (sem escopo) não é elegível', !ScopePolicy::isInventoryOnly('[]'));

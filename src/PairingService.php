@@ -4,8 +4,8 @@ namespace GlpiPlugin\Instaladorinventarioplugin;
 
 final class PairingService
 {
-    public const TTL = 600;
-    public const MAX_PENDING = 2000;
+    /** Tempo em que solicitações expiradas são mantidas para informar o motivo da recusa. */
+    public const RETENTION = 3600;
     private const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
     public function __construct(
@@ -13,6 +13,7 @@ final class PairingService
         private readonly AuthorizationPolicy $policy,
         private readonly CredentialProvider $credentials,
         private readonly string $inventoryUrl,
+        private readonly array $limits,
     ) {}
 
     public static function cleanCode(?string $value): string
@@ -28,18 +29,36 @@ final class PairingService
         if (preg_match('/^[\w.\-]{1,64}\z/', $machine) !== 1) {
             throw new PairingException(400);
         }
-        $this->store->purgeExpired($now);
-        if ($this->store->countPending($now) >= self::MAX_PENDING) {
-            throw new PairingException(429);
+        // Contagem e inclusão são serializadas para que os limites valham com chamadas simultâneas.
+        return $this->store->exclusively(fn (): array => $this->insertRequest($machine, $ip, $now));
+    }
+
+    private function insertRequest(string $machine, string $ip, int $now): array
+    {
+        $origin = FixedWindowLimiter::network($ip);
+        $this->store->purgeExpired($now - self::RETENTION);
+        if ($this->store->countPending($now, $origin) >= $this->limits['max_pending_per_origin']) {
+            throw new PairingException(429, 'origin_queue_full', 60);
         }
+        if ($this->store->countPending($now) >= $this->limits['max_pending']) {
+            throw new PairingException(429, 'queue_full', 60);
+        }
+        $ttl = $this->limits['request_ttl_minutes'] * 60;
         $device = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         $code = '';
         for ($i = 0; $i < 10; $i++) {
             $code .= self::ALPHABET[random_int(0, strlen(self::ALPHABET) - 1)];
         }
-        $this->store->insert(hash('sha256', $device), $code, $machine, $ip, $now + self::TTL);
+        $this->store->insert(hash('sha256', $device), $code, $machine, $ip, $origin, $now, $now + $ttl);
 
-        return ['device' => $device, 'code' => substr($code, 0, 5) . '-' . substr($code, 5), 'expires_in' => self::TTL];
+        return ['device' => $device, 'code' => substr($code, 0, 5) . '-' . substr($code, 5), 'expires_in' => $ttl];
+    }
+
+    public function isExpired(string $code, int $now): bool
+    {
+        $code = self::cleanCode($code);
+
+        return $code !== '' && $this->store->isExpired($code, $now);
     }
 
     /** @return array{code:string, machine:string, ip:string}|null */
@@ -57,7 +76,7 @@ final class PairingService
             throw new PairingException(403);
         }
         if (!$this->store->aprove($code, $tag, $usersId, $profilesId, $now)) {
-            throw new PairingException(409);
+            throw new PairingException($this->store->isExpired($code, $now) ? 410 : 409);
         }
     }
 
@@ -79,7 +98,7 @@ final class PairingService
         }
         // A autorização é reavaliada na entrega: perfil ou bloco revogado depois da aprovação nega o envio.
         $block = $this->policy->blocksFor((int) $row['profiles_id'])[$row['tag']] ?? null;
-        if ($block === null) {
+        if ($block === null || !$this->policy->userHasProfile((int) $row['users_id'], (int) $row['profiles_id'])) {
             throw new PairingException(403);
         }
         $pair = $this->credentials->find($block['client']);

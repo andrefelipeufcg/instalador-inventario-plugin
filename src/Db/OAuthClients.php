@@ -17,7 +17,7 @@ final class OAuthClients implements CredentialProvider
         if (!$row || !ScopePolicy::isInventoryOnly($row['scopes'])) {
             return null;
         }
-        // O GLPI guarda o secret cifrado com a glpicrypt.key; a leitura em texto só acontece na entrega.
+        // Leitura do cliente OAuth no momento da entrega.
         $secret = (string) (new \GLPIKey())->decrypt((string) $row['secret']);
 
         return $secret === '' ? null : ['client_id' => $row['identifier'], 'client_secret' => $secret];
