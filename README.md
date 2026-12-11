@@ -76,9 +76,3 @@ Para publicar uma release, envie a tag do commit revisado (por exemplo, `v1.0.0`
 
 Para instalar manualmente, baixe o ZIP da release, extraia a pasta `instaladorinventarioplugin` em `plugins/` e instale/ative pelo GLPI. A release no GitHub não cadastra o plugin automaticamente no catálogo do GLPI.
 
-## Pendências
-
-- Instalar e testar em um GLPI (homologação): rotas, templates e proteção CSRF. As rotas `/api/` são registradas como sem estado (`SessionManager::registerPluginStatelessPath`), o que dispensa sessão e token CSRF no GLPI 11 e 12.
-- Gerar o executável com `PROVISIONING_URL=https://host/plugins/instaladorinventarioplugin` e com suporte à rota `/aprove`. Executáveis já publicados com outro endereço não passam a usar o novo plugin automaticamente.
-- Confirmar o redirecionamento de volta para `/aprove?codigo=...` depois do login (SSO Google).
-- Traduções, LICENSE e testes de integração.
