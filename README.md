@@ -18,7 +18,7 @@ Estado: **esqueleto**. O núcleo tem testes (`php tests/core.php`); controllers,
 - A autorização é reavaliada na entrega (perfil ou bloco revogado, técnico que aprovou desativado ou sem aquele perfil, cliente inativo ou sem o escopo exclusivo `inventory` nega o envio).
 - A permissão vale por perfil, em qualquer entidade em que o usuário o tenha. Para separar equipes, use perfis distintos para cada uma.
 - Só são elegíveis clientes OAuth ativos cujo único escopo é `inventory` (o cliente do SSO nunca é entregue).
-- O secret é decifrado com `GLPIKey` só no momento da entrega; nada é copiado nem registrado.
+- As credenciais são lidas do GLPI só no momento da entrega e não são gravadas pelo plugin.
 - Fila com teto total e por origem, limite de frequência nas duas rotas (ver **Limites**) e limite de consultas de código por técnico.
 - Interruptor "Aceitar solicitações" desligado por padrão. Log em `files/_log/instaladorinventarioplugin.log` sem segredos.
 - Recomendado: `allowed_ips` nos clientes OAuth, um cliente por bloco e as proteções de infraestrutura abaixo.
