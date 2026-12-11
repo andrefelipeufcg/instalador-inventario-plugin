@@ -10,6 +10,7 @@ use GlpiPlugin\Instaladorinventarioplugin\Audit;
 use GlpiPlugin\Instaladorinventarioplugin\Csrf;
 use GlpiPlugin\Instaladorinventarioplugin\Db\AdminRepository;
 use GlpiPlugin\Instaladorinventarioplugin\Db\OAuthClients;
+use GlpiPlugin\Instaladorinventarioplugin\Limits;
 use GlpiPlugin\Instaladorinventarioplugin\Settings;
 use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -40,6 +41,9 @@ final class AdminController extends AbstractController
         return $this->render('@instaladorinventarioplugin/admin.html.twig', [
             'enabled' => Settings::enabled(),
             'server_url' => Settings::inventoryUrl(),
+            'limits' => Settings::limits(),
+            'limit_spec' => Limits::SPEC,
+            'limit_labels' => Limits::LABELS,
             'blocks' => $repository->blocks(),
             'permissions' => $repository->permissionsByTag(),
             'profiles' => $repository->profiles(),
@@ -66,6 +70,8 @@ final class AdminController extends AbstractController
         $action = (string) $input->get('action');
         $error = match ($action) {
             'save_settings' => $this->saveSettings($input->has('enabled'), trim((string) $input->get('server_url'))),
+            'save_limits' => $this->saveLimits($input->all()),
+            'reset_limits' => $this->done(fn () => $this->applyLimits(Limits::defaults())),
             'save_block' => $this->saveBlock($repository, $input),
             'set_block_active' => $this->setBlockActive($repository, $input),
             'delete_block' => $this->guardTag($repository, $tag) ?? $this->done(fn () => $repository->deleteBlock($tag)),
@@ -94,6 +100,25 @@ final class AdminController extends AbstractController
         Settings::save($enabled, $serverUrl);
 
         return null;
+    }
+
+    private function saveLimits(array $input): ?string
+    {
+        $limits = Limits::parseForm($input);
+        if (is_string($limits)) {
+            return $limits;
+        }
+        $this->applyLimits($limits);
+
+        return null;
+    }
+
+    /** Grava e registra no log quem alterou cada limite (o log do GLPI acrescenta data e usuário). */
+    private function applyLimits(array $limits): void
+    {
+        $changed = array_diff_assoc($limits, Settings::limits());
+        Settings::saveLimits($limits);
+        Audit::log('limits_change', ['user' => \Session::getLoginUserID()] + $changed);
     }
 
     private function saveBlock(AdminRepository $repository, InputBag $input): ?string

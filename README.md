@@ -25,7 +25,7 @@ Estado: **esqueleto**. O núcleo tem testes (`php tests/core.php`); controllers,
 
 ## Limites
 
-Uma *origem* é um endereço IPv4 ou uma rede IPv6 /64.
+Ajustáveis em **Configurar > Plugins > Instalador de inventário**, seção **Limites**, por quem tem o direito de configuração do GLPI. A instalação grava os valores padrão, e a atualização mantém os valores já ajustados. **Restaurar padrão** grava de novo os valores padrão. Valores fora da faixa são recusados. Cada alteração é registrada em `files/_log/instaladorinventarioplugin.log` com data e usuário. Uma *origem* é um endereço IPv4 ou uma rede IPv6 /64.
 
 | Parâmetro | Padrão | Faixa |
 |---|---|---|
@@ -36,6 +36,8 @@ Uma *origem* é um endereço IPv4 ou uma rede IPv6 /64.
 | Consultas por origem a cada minuto | 120 | 20–10000 |
 | Consultas de código por técnico a cada minuto | 30 | 5–600 |
 | Validade da solicitação (min) | 10 | 5–60 |
+
+**Dimensionamento com NAT ou instalação em massa:** para N computadores atrás de um mesmo endereço, use pendentes por origem ≥ N, novas solicitações ≥ 1,5 × N e consultas por minuto ≥ 12 × N, e o total acima da soma dos lotes simultâneos. A aprovação é individual: se não der para aprovar N dentro da validade, aumente a validade ou divida em lotes.
 
 Respostas recusadas: `429` com `Retry-After` e `reason` (`rate_limit`, `origin_queue_full`, `queue_full` ou `busy`). O instalador espera e tenta de novo até três vezes. Solicitações expiradas não contam para os limites; são mantidas por 1 hora, só para informar o motivo ao técnico, e depois apagadas. A criação usa uma trava nomeada do MariaDB/MySQL (`GET_LOCK`), que vale para um servidor de banco; em cluster com várias escritas (Galera) o teto pode ser excedido por poucas unidades. Cada recusa é registrada no máximo uma vez a cada 10 minutos por origem e motivo.
 

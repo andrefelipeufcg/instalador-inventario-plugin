@@ -2,6 +2,7 @@
 
 use GlpiPlugin\Instaladorinventarioplugin\Controller\ApprovalController;
 use GlpiPlugin\Instaladorinventarioplugin\Db\DbPolicy;
+use GlpiPlugin\Instaladorinventarioplugin\Limits;
 use GlpiPlugin\Instaladorinventarioplugin\Maintenance;
 use GlpiPlugin\Instaladorinventarioplugin\Settings;
 
@@ -101,6 +102,8 @@ function plugin_instaladorinventarioplugin_install(): bool
     if (Config::getConfigurationValues(Settings::CONTEXT) === []) {
         Config::setConfigurationValues(Settings::CONTEXT, ['enabled' => 0, 'server_url' => '']);
     }
+    // Grava os padrões que faltam; valores já ajustados são mantidos na atualização.
+    Config::setConfigurationValues(Settings::CONTEXT, array_diff_key(Limits::defaults(), Config::getConfigurationValues(Settings::CONTEXT)));
     CronTask::register(Maintenance::class, 'purge', 3600, ['mode' => CronTask::MODE_EXTERNAL]);
 
     return true;
