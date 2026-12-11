@@ -24,7 +24,7 @@ interface RequestStore
     /** Aprova de forma atômica; false se a solicitação não existe, expirou ou já foi aprovada. */
     public function aprove(string $code, string $tag, int $usersId, int $profilesId, int $now): bool;
 
-    /** @return array{tag:?string, profiles_id:?int}|null */
+    /** @return array{tag:?string, users_id:?int, profiles_id:?int}|null */
     public function findByDevice(string $deviceHash, int $now): ?array;
 
     /** Remove a solicitação aprovada; true somente para quem de fato a removeu (garante uso único). */

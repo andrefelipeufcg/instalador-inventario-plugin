@@ -35,4 +35,22 @@ final class DbPolicy implements AuthorizationPolicy
 
         return $blocks;
     }
+
+    public function userHasProfile(int $usersId, int $profilesId): bool
+    {
+        global $DB;
+
+        return count($DB->request([
+            'SELECT' => ['glpi_profiles_users.id'],
+            'FROM' => 'glpi_profiles_users',
+            'INNER JOIN' => ['glpi_users' => ['ON' => ['glpi_profiles_users' => 'users_id', 'glpi_users' => 'id']]],
+            'WHERE' => [
+                'glpi_profiles_users.users_id' => $usersId,
+                'glpi_profiles_users.profiles_id' => $profilesId,
+                'glpi_users.is_active' => 1,
+                'glpi_users.is_deleted' => 0,
+            ],
+            'LIMIT' => 1,
+        ])) === 1;
+    }
 }

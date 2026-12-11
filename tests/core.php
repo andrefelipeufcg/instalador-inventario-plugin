@@ -54,7 +54,7 @@ final class MemoryStore implements RequestStore
     public function insert(string $deviceHash, string $code, string $machine, string $ip, string $origin, int $created, int $expires): void
     {
         $this->insertedUnlocked = $this->insertedUnlocked || !$this->locked;
-        $this->rows[$deviceHash] = compact('code', 'machine', 'ip', 'origin', 'expires') + ['tag' => null, 'profiles_id' => null];
+        $this->rows[$deviceHash] = compact('code', 'machine', 'ip', 'origin', 'expires') + ['tag' => null, 'users_id' => null, 'profiles_id' => null];
     }
 
     public function isExpired(string $code, int $now): bool
@@ -82,6 +82,7 @@ final class MemoryStore implements RequestStore
         foreach ($this->rows as $h => $r) {
             if ($r['code'] === $code && $r['tag'] === null && $r['expires'] > $now) {
                 $this->rows[$h]['tag'] = $tag;
+                $this->rows[$h]['users_id'] = $usersId;
                 $this->rows[$h]['profiles_id'] = $profilesId;
                 return true;
             }
@@ -92,7 +93,7 @@ final class MemoryStore implements RequestStore
     public function findByDevice(string $deviceHash, int $now): ?array
     {
         $r = $this->rows[$deviceHash] ?? null;
-        return $r !== null && $r['expires'] > $now ? ['tag' => $r['tag'], 'profiles_id' => $r['profiles_id']] : null;
+        return $r !== null && $r['expires'] > $now ? ['tag' => $r['tag'], 'users_id' => $r['users_id'], 'profiles_id' => $r['profiles_id']] : null;
     }
 
     public function consume(string $deviceHash): bool
@@ -113,6 +114,14 @@ final class Policy implements AuthorizationPolicy
     public function blocksFor(int $profilesId): array
     {
         return $this->byProfile[$profilesId] ?? [];
+    }
+
+    /** @var list<string> "usuário|perfil" sem o perfil */
+    public array $withoutProfile = [];
+
+    public function userHasProfile(int $usersId, int $profilesId): bool
+    {
+        return !in_array("$usersId|$profilesId", $this->withoutProfile, true);
     }
 }
 
@@ -210,6 +219,14 @@ check('credencial indisponível -> 503', status(fn () => $svc->claim($made['devi
 check('503 não consome a solicitação', count($store->rows) === 1);
 $credentials->pair = ['client_id' => 'cid', 'client_secret' => 'sec'];
 check('recupera depois que a credencial volta', $svc->claim($made['device'], $now)['status'] === 'ok');
+
+[$svc, $store, $policy] = fixture();
+$made = $svc->create('PC-4', '10.0.0.4', $now);
+$svc->aprove($made['code'], 'STI-AA', 5, 7, $now);
+$policy->withoutProfile[] = '5|7';
+check('quem aprovou perdeu o perfil antes da entrega -> 403', status(fn () => $svc->claim($made['device'], $now)) === 403);
+$policy->withoutProfile = [];
+check('entrega volta a valer com o perfil restabelecido', $svc->claim($made['device'], $now)['status'] === 'ok');
 
 function reason(callable $fn): string
 {

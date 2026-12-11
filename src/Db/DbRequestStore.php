@@ -132,7 +132,8 @@ final class DbRequestStore implements RequestStore
             return null;
         }
 
-        return ['tag' => $row['tag'], 'profiles_id' => $row['profiles_id'] === null ? null : (int) $row['profiles_id']];
+        return ['tag' => $row['tag'], 'users_id' => $row['users_id'] === null ? null : (int) $row['users_id'],
+            'profiles_id' => $row['profiles_id'] === null ? null : (int) $row['profiles_id']];
     }
 
     public function consume(string $deviceHash): bool

@@ -15,7 +15,8 @@ Estado: **esqueleto**. O núcleo tem testes (`php tests/core.php`); controllers,
 - Só existem duas rotas sem login; nenhuma entrega credencial sem aprovação prévia.
 - A entrega exige a chave longa do dispositivo; o código curto só serve para o técnico conferir a máquina.
 - Uso único: ler e apagar a solicitação acontece em um `DELETE` atômico; a segunda tentativa recebe `410`.
-- A autorização é reavaliada na entrega (perfil ou bloco revogado, cliente inativo ou sem o escopo exclusivo `inventory` nega o envio).
+- A autorização é reavaliada na entrega (perfil ou bloco revogado, técnico que aprovou desativado ou sem aquele perfil, cliente inativo ou sem o escopo exclusivo `inventory` nega o envio).
+- A permissão vale por perfil, em qualquer entidade em que o usuário o tenha. Para separar equipes, use perfis distintos para cada uma.
 - Só são elegíveis clientes OAuth ativos cujo único escopo é `inventory` (o cliente do SSO nunca é entregue).
 - O secret é decifrado com `GLPIKey` só no momento da entrega; nada é copiado nem registrado.
 - Fila com teto total e por origem, limite de frequência nas duas rotas (ver **Limites**) e limite de consultas de código por técnico.

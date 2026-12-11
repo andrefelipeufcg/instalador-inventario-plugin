@@ -98,7 +98,7 @@ final class PairingService
         }
         // A autorização é reavaliada na entrega: perfil ou bloco revogado depois da aprovação nega o envio.
         $block = $this->policy->blocksFor((int) $row['profiles_id'])[$row['tag']] ?? null;
-        if ($block === null) {
+        if ($block === null || !$this->policy->userHasProfile((int) $row['users_id'], (int) $row['profiles_id'])) {
             throw new PairingException(403);
         }
         $pair = $this->credentials->find($block['client']);
