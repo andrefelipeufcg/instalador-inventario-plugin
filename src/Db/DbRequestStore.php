@@ -46,13 +46,13 @@ final class DbRequestStore implements RequestStore
         return ['code' => substr($code, 0, 5) . '-' . substr($code, 5), 'machine' => $row['machine'], 'ip' => $row['ip']];
     }
 
-    /** @return list<array{machine:string, code:string, created_at:string, expires_at:string}> */
+    /** @return list<array{machine:string, code:string, ip:string, created_at:string, expires_at:string, repeated:bool}> */
     public function listPending(int $now): array
     {
         global $DB;
         $pending = [];
         foreach ($DB->request([
-            'SELECT' => ['machine', 'code', 'expires'],
+            'SELECT' => ['machine', 'code', 'ip', 'expires'],
             'FROM' => self::TABLE,
             'WHERE' => ['tag' => null, 'expires' => ['>', $now]],
             'ORDER' => ['id DESC'],
@@ -63,12 +63,15 @@ final class DbRequestStore implements RequestStore
             $pending[] = [
                 'machine' => $row['machine'],
                 'code' => substr($code, 0, 5) . '-' . substr($code, 5),
+                'ip' => $row['ip'],
                 'created_at' => date('d/m/Y H:i:s', $createdAt),
                 'expires_at' => date('d/m/Y H:i:s', $expires),
             ];
         }
 
-        return $pending;
+        $names = array_count_values(array_map(static fn (array $p): string => strtolower($p['machine']), $pending));
+
+        return array_map(static fn (array $p): array => $p + ['repeated' => $names[strtolower($p['machine'])] > 1], $pending);
     }
 
     public function deletePending(string $code): bool

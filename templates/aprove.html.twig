@@ -16,6 +16,7 @@
         <p>
             Confira se o código <strong>{{ pending.code }}</strong> e o computador <strong>{{ pending.machine }}</strong>
             (IP {{ pending.ip }}) correspondem à instalação que você iniciou.
+            O nome do computador é informado por quem fez a solicitação e não é verificado.
             Autorize somente se você está instalando este computador.
         </p>
         {% if area is null %}
@@ -60,13 +61,15 @@
                 <a href="{{ action_url }}" class="btn btn-outline-secondary">Atualizar lista</a>
             </div>
             {% if pending_installations %}
+                <p class="text-muted">O nome do computador é informado por quem fez a solicitação e não é verificado.</p>
                 <div class="table-responsive">
                     <table class="table mb-0">
-                        <thead><tr><th scope="col">Computador</th><th scope="col">Código</th><th scope="col">Solicitado em</th><th scope="col">Expira em</th><th scope="col">Status</th><th scope="col">Ação</th></tr></thead>
+                        <thead><tr><th scope="col">Computador (nome informado)</th><th scope="col">Origem (IP)</th><th scope="col">Código</th><th scope="col">Solicitado em</th><th scope="col">Expira em</th><th scope="col">Status</th><th scope="col">Ação</th></tr></thead>
                         <tbody>
                         {% for installation in pending_installations %}
                             <tr>
-                                <td>{{ installation.machine }}</td>
+                                <td>{{ installation.machine }}{% if installation.repeated %} <span class="badge bg-warning text-dark">Nome repetido</span>{% endif %}</td>
+                                <td>{{ installation.ip }}</td>
                                 <td><code>{{ installation.code }}</code></td>
                                 <td>{{ installation.created_at }}</td>
                                 <td>{{ installation.expires_at }}</td>
