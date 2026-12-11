@@ -9,10 +9,52 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  bump:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      sha: ${{ steps.bump.outputs.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.2'
+          extensions: dom
+      - name: Auto-bump version in setup.php and plugin.xml
+        id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          BRANCH="chore/bump-${TAG}"
+          php .github/scripts/prepare-release.php "$TAG" "$GITHUB_REPOSITORY" .
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add setup.php plugin.xml
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: auto-bump version to ${VERSION} [skip ci]"
+            git push -f origin "$BRANCH"
+            # Move a tag para o commit com a versão atualizada.
+            git tag -f "$TAG"
+            git push -f origin "refs/tags/${TAG}"
+            gh pr view "$BRANCH" >/dev/null 2>&1 || gh pr create --base main --head "$BRANCH" \
+              --title "chore: auto-bump version to ${VERSION}" --body "Automated version bump for release ${TAG}."
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    runs-on: ubuntu-latest
+    needs: bump
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.bump.outputs.sha }}
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.2'

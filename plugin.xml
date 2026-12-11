@@ -1,40 +1,46 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <root>
-    <name>Instalador de inventário</name>
-    <key>instaladorinventarioplugin</key>
-    <state>testing</state>
-    <logo>https://raw.githubusercontent.com/andrefelipeufcg/instalador-inventario-plugin/main/logo.png</logo>
-    <description>
-        <short>
-            <en>Technician approval for GLPI Agent installations.</en>
-            <pt_BR>Aprovação de instalações do GLPI Agent por técnicos.</pt_BR>
-        </short>
-        <long>
-            <en>Approve GLPI Agent installations using a temporary code and assign inventory destinations according to the technician's active profile.</en>
-            <pt_BR>Autorize instalações do GLPI Agent com um código temporário e selecione destinos de inventário de acordo com o perfil ativo do técnico.</pt_BR>
-        </long>
-    </description>
-    <homepage>https://github.com/andrefelipeufcg/instalador-inventario-plugin</homepage>
-    <download>https://github.com/andrefelipeufcg/instalador-inventario-plugin/releases</download>
-    <issues>https://github.com/andrefelipeufcg/instalador-inventario-plugin/issues</issues>
-    <readme>https://github.com/andrefelipeufcg/instalador-inventario-plugin/blob/main/README.md</readme>
-    <changelog>https://github.com/andrefelipeufcg/instalador-inventario-plugin/releases</changelog>
-    <authors>
-        <author>andrefelipeufcg</author>
-    </authors>
-    <versions>
-        <version>
-            <num>0.1.0</num>
-            <compatibility>&gt;=11.0.0 &lt;=12.0.99</compatibility>
-            <download_url>https://github.com/andrefelipeufcg/instalador-inventario-plugin/releases/download/v0.1.0/glpi-instaladorinventarioplugin-v0.1.0.zip</download_url>
-        </version>
-    </versions>
-    <langs>
-        <lang>pt_BR</lang>
-    </langs>
-    <license>GPLv3+</license>
-    <tags>
-        <en><tag>inventory</tag><tag>installation</tag></en>
-        <pt_BR><tag>inventário</tag><tag>instalação</tag></pt_BR>
-    </tags>
+  <name>Instalador de inventário</name>
+  <key>instaladorinventarioplugin</key>
+  <state>testing</state>
+  <logo>https://raw.githubusercontent.com/andrefelipeufcg/instalador-inventario-plugin/main/logo.png</logo>
+  <description>
+    <short>
+      <en>Technician approval for GLPI Agent installations.</en>
+      <pt_BR>Aprovação de instalações do GLPI Agent por técnicos.</pt_BR>
+    </short>
+    <long>
+      <en>Approve GLPI Agent installations using a temporary code and assign inventory destinations according to the technician's active profile.</en>
+      <pt_BR>Autorize instalações do GLPI Agent com um código temporário e selecione destinos de inventário de acordo com o perfil ativo do técnico.</pt_BR>
+    </long>
+  </description>
+  <homepage>https://github.com/andrefelipeufcg/instalador-inventario-plugin</homepage>
+  <download>https://github.com/andrefelipeufcg/instalador-inventario-plugin/releases</download>
+  <issues>https://github.com/andrefelipeufcg/instalador-inventario-plugin/issues</issues>
+  <readme>https://github.com/andrefelipeufcg/instalador-inventario-plugin/blob/main/README.md</readme>
+  <changelog>https://github.com/andrefelipeufcg/instalador-inventario-plugin/releases</changelog>
+  <authors>
+    <author>andrefelipeufcg</author>
+  </authors>
+  <versions>
+    <version>
+      <num>0.1.0</num>
+      <compatibility>&gt;=11.0.0 &lt;=12.0.99</compatibility>
+      <download_url>https://github.com/andrefelipeufcg/instalador-inventario-plugin/releases/download/v0.1.0/glpi-instaladorinventarioplugin-v0.1.0.zip</download_url>
+    </version>
+  </versions>
+  <langs>
+    <lang>pt_BR</lang>
+  </langs>
+  <license>GPLv3+</license>
+  <tags>
+    <en>
+      <tag>inventory</tag>
+      <tag>installation</tag>
+    </en>
+    <pt_BR>
+      <tag>inventário</tag>
+      <tag>instalação</tag>
+    </pt_BR>
+  </tags>
 </root>
