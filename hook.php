@@ -49,6 +49,8 @@ function plugin_instaladorinventarioplugin_install(): bool
         `code` char(10) NOT NULL,
         `machine` varchar(64) NOT NULL,
         `ip` varchar(45) NOT NULL DEFAULT '',
+        `origin` varchar(64) NOT NULL DEFAULT '',
+        `created` int unsigned NOT NULL DEFAULT 0,
         `expires` int unsigned NOT NULL,
         `tag` varchar(64) DEFAULT NULL,
         `users_id` int unsigned DEFAULT NULL,
@@ -56,7 +58,8 @@ function plugin_instaladorinventarioplugin_install(): bool
         PRIMARY KEY (`id`),
         UNIQUE KEY `device_hash` (`device_hash`),
         UNIQUE KEY `code` (`code`),
-        KEY `expires` (`expires`)
+        KEY `expires` (`expires`),
+        KEY `origin_expires` (`origin`, `expires`)
     ) $options");
     $DB->doQuery("CREATE TABLE IF NOT EXISTS `glpi_plugin_instaladorinventarioplugin_blocks` (
         `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -86,6 +89,14 @@ function plugin_instaladorinventarioplugin_install(): bool
         PRIMARY KEY (`bucket`, `subject`, `window_start`),
         KEY `window_start` (`window_start`)
     ) $options");
+
+    // Atualização de instalações anteriores: acrescenta as colunas sem tocar nas linhas existentes.
+    $requests = 'glpi_plugin_instaladorinventarioplugin_requests';
+    $migration = new Migration(PLUGIN_INSTALADORINVENTARIOPLUGIN_VERSION);
+    $migration->addField($requests, 'origin', "varchar(64) NOT NULL DEFAULT ''", ['after' => 'ip']);
+    $migration->addField($requests, 'created', 'int unsigned NOT NULL DEFAULT 0', ['after' => 'origin']);
+    $migration->addKey($requests, ['origin', 'expires'], 'origin_expires');
+    $migration->executeMigration();
 
     if (Config::getConfigurationValues(Settings::CONTEXT) === []) {
         Config::setConfigurationValues(Settings::CONTEXT, ['enabled' => 0, 'server_url' => '']);

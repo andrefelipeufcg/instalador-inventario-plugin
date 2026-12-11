@@ -11,7 +11,7 @@ final class Services
 {
     public static function pairing(): PairingService
     {
-        return new PairingService(new DbRequestStore(), new DbPolicy(), new OAuthClients(), Settings::inventoryUrl());
+        return new PairingService(new DbRequestStore(), new DbPolicy(), new OAuthClients(), Settings::inventoryUrl(), Settings::limits());
     }
 
     public static function limiter(): FixedWindowLimiter

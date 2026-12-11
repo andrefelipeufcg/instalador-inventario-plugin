@@ -32,11 +32,11 @@ final class ApprovalController extends AbstractController
         $pending = null;
         $message = null;
         if ($code !== '' && $choices !== []) {
-            if (!Services::limiter()->allow('review', 'u' . $this->userId(), 30, 60, time())) {
+            if (!Services::limiter()->allow('review', 'u' . $this->userId(), Settings::limits()['review_limit_per_minute'], 60, time())) {
                 $message = 'Muitas consultas seguidas. Aguarde um minuto.';
             } else {
                 $pending = Services::pairing()->review($code, time());
-                $message = $pending === null ? 'Código inválido, aprovado ou expirado.' : null;
+                $message = $pending === null ? $this->unavailable($code) : null;
             }
         }
 
@@ -66,18 +66,29 @@ final class ApprovalController extends AbstractController
         }
         $message = null;
         $tag = (string) $request->request->get('destination');
+        $code = (string) $request->request->get('codigo');
+        $reviewed = Services::pairing()->review($code, time());
         try {
-            Services::pairing()->aprove((string) $request->request->get('codigo'), $tag, $this->userId(), $this->profileId(), time());
-            Audit::log('aprove', ['user' => $this->userId(), 'profile' => $this->profileId(), 'tag' => $tag]);
+            Services::pairing()->aprove($code, $tag, $this->userId(), $this->profileId(), time());
+            Audit::log('aprove', ['user' => $this->userId(), 'profile' => $this->profileId(), 'tag' => $tag,
+                'machine' => $reviewed['machine'] ?? '', 'ip' => $reviewed['ip'] ?? '']);
         } catch (PairingException $e) {
             $message = match ($e->status) {
                 409 => 'Código inválido, aprovado ou expirado.',
+                410 => $this->unavailable($code),
                 default => 'Seu perfil não pode autorizar este bloco.',
             };
             Audit::log('approval_refused', ['user' => $this->userId(), 'tag' => $tag, 'status' => $e->status]);
         }
 
         return $this->page($choices, '', null, '', $message, authorizationRegistered: $message === null);
+    }
+
+    private function unavailable(string $code): string
+    {
+        return Services::pairing()->isExpired($code, time())
+            ? 'Esta solicitação expirou. Inicie novamente a instalação no computador.'
+            : 'Código inválido, aprovado ou expirado.';
     }
 
     /** @param array<string, array<string,string>> $choices */
