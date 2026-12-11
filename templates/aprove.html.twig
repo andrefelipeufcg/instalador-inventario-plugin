@@ -15,9 +15,9 @@
     {% elseif pending %}
         <p>
             Confira se o código <strong>{{ pending.code }}</strong> e o computador <strong>{{ pending.machine }}</strong>
-            (IP {{ pending.ip }}) correspondem à instalação que você iniciou.
+            (IP {{ pending.ip }}) correspondem a uma instalação feita por você ou por alguém da equipe.
             O nome do computador é informado por quem fez a solicitação e não é verificado.
-            Autorize somente se você está instalando este computador.
+            Autorize somente se você ou alguém da equipe está instalando o agente do GLPI neste computador.
         </p>
         {% if area is null %}
             <form method="get" action="{{ action_url }}" class="card card-body">
