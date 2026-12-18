@@ -53,18 +53,52 @@
             <input type="hidden" name="id" value="{{ editing_block.id }}">
         {% endif %}
         <h3>Adicionar ou atualizar bloco</h3>
-        <p class="text-muted">Para setores sem divisão por blocos, use a mesma etiqueta e área (por exemplo CFP). Só aparecem clientes OAuth ativos com escopo exclusivo "inventory". Os computadores só conseguem enviar o inventário se o IP de origem visto pelo GLPI estiver nos IPs permitidos do cliente (por exemplo, o IP da VPN).</p>
+        {% import 'components/form/basic_inputs_macros.html.twig' as inputs %}
         <div class="row g-2">
-            <label class="col-md-3">Etiqueta <input required name="tag" class="form-control" placeholder="STI-AA" value="{{ editing_block.tag ?? '' }}"></label>
-            <label class="col-md-3">Área (chave) <input required name="area" class="form-control" placeholder="STI" value="{{ editing_block.area ?? '' }}"></label>
-            <label class="col-md-3">Rótulo da área <input required name="area_label" class="form-control" placeholder="STI" value="{{ editing_block.area_label ?? '' }}"></label>
-            <label class="col-md-3">Rótulo do bloco <input required name="label" class="form-control" placeholder="Bloco AA" value="{{ editing_block.label ?? '' }}"></label>
+            <div class="col-md-3">
+                {{ inputs.label('Etiqueta', 'instalador-tag', {required: true, helper: 'Identifica o bloco. O agente envia essa etiqueta ao GLPI em cada inventário, e as regras de entidade e localização usam ela. Aceita letras, números, "-" e "_". Exemplo: STI-AA. Em setores sem divisão por blocos, use a mesma etiqueta e área (exemplo: CFP).'}) }}
+                <input id="instalador-tag" required name="tag" class="form-control" placeholder="STI-AA" value="{{ editing_block.tag ?? '' }}">
+            </div>
+            <div class="col-md-3">
+                {{ inputs.label('Área (chave)', 'instalador-area', {required: true, helper: 'Agrupa os blocos na tela de aprovação: o técnico escolhe primeiro a área e depois o bloco. Blocos com a mesma chave ficam na mesma área. Aceita letras, números, "-" e "_". Exemplo: STI.'}) }}
+                <input id="instalador-area" required name="area" class="form-control" placeholder="STI" value="{{ editing_block.area ?? '' }}">
+            </div>
+            <div class="col-md-3">
+                {{ inputs.label('Rótulo da área', 'instalador-area-label', {required: true, helper: 'Nome da área mostrado ao técnico na tela de aprovação. Exemplo: STI.'}) }}
+                <input id="instalador-area-label" required name="area_label" class="form-control" placeholder="STI" value="{{ editing_block.area_label ?? '' }}">
+            </div>
+            <div class="col-md-3">
+                {{ inputs.label('Rótulo do bloco', 'instalador-label', {required: true, helper: 'Nome do bloco mostrado ao técnico na tela de aprovação. Exemplo: Bloco AA.'}) }}
+                <input id="instalador-label" required name="label" class="form-control" placeholder="Bloco AA" value="{{ editing_block.label ?? '' }}">
+            </div>
             <div class="col-md-6">
-                <label for="instalador-client">Cliente OAuth</label>
-                {% set selected_client = editing_block.oauthclients_identifier ?? '' %}
-                <select id="instalador-client" required name="client" class="form-select instalador-searchable-select">
-                    <option value="">{{ selected_client != '' and clients[selected_client] is not defined ? 'Cliente atual indisponível — selecione outro' : 'Selecione' }}</option>
-                    {% for id, client in clients %}<option value="{{ id }}" {{ id == selected_client ? 'selected' }}>{{ client.name }} — IPs: {{ client.allowed_ips ?: 'sem restrição' }}</option>{% endfor %}
+                {{ inputs.label('Cliente OAuth', 'dropdown_oauthclients_id1', {required: true, helper: 'Credencial que os computadores aprovados neste bloco recebem para enviar o inventário. Só aparecem clientes ativos cujo único escopo é "inventory". O GLPI só aceita o inventário se o IP de origem estiver nos IPs permitidos do cliente (por exemplo, o IP da VPN). O + abre o formulário de cliente OAuth do GLPI: para o cliente aparecer aqui, deixe-o ativo, com o grant "Client credentials" e só o escopo "inventory".'}) }}
+                <script>
+                    const instaladorClientIps = {{ client_ips|json_encode|raw }};
+                    function instaladorClientText(item) {
+                        const ips = instaladorClientIps[item.id];
+                        return ips ? {...item, text: item.text + ' (IPs permitidos: ' + ips + ')'} : item;
+                    }
+                    function instaladorClientResult(item) { return templateResult(instaladorClientText(item)); }
+                    function instaladorClientSelection(item) { return templateSelection(instaladorClientText(item)); }
+                </script>
+                {{ client_dropdown|raw }}
+            </div>
+            <div class="col-md-6">
+                {{ inputs.label('Entidade', 'dropdown_entities_id1', {helper: 'Entidade em que os computadores deste bloco entram no inventário. Gera uma regra no topo de Regras para atribuir entidade, com o critério "Etiqueta de inventário" igual à etiqueta do bloco. O plugin recria a regra ao salvar o bloco e a remove junto com ele. "Não definir" não gera regra.'}) }}
+                {{ 'Entity'|itemtype_dropdown({name: 'entities_id', value: editing_block.entities_id ?? -1, toadd: {'-1': 'Não definir'}, rand: 1, width: '100%'}) }}
+            </div>
+            <div class="col-md-6">
+                {{ inputs.label('Localização', 'dropdown_locations_id1', {helper: 'Localização atribuída aos computadores deste bloco. Gera uma regra no topo de Regras de localização, com o critério "Etiqueta de inventário" igual à etiqueta do bloco. O plugin recria a regra ao salvar o bloco e a remove junto com ele. "Não definir" não gera regra.'}) }}
+                {{ 'Location'|itemtype_dropdown({name: 'locations_id', value: editing_block.locations_id ?? 0, emptylabel: 'Não definir', rand: 1, width: '100%'}) }}
+            </div>
+            <div class="col-md-6">
+                {{ inputs.label('Perfis autorizados', 'instalador-profiles', {helper: 'Perfis que podem aprovar instalações neste bloco. Super-Admin aprova em todos os blocos e não pode ser removido.'}) }}
+                <select id="instalador-profiles" name="profiles[]" multiple class="form-select">
+                    {% for id, name in profiles %}
+                        {% set locked = id in super_admins %}
+                        <option value="{{ id }}" {{ locked or id in selected_profiles ? 'selected' }} {{ locked ? 'data-locked="1"' }}>{{ name }}</option>
+                    {% endfor %}
                 </select>
             </div>
         </div>
@@ -77,7 +111,7 @@
     <div class="card card-body">
         <h3>Blocos e áreas</h3>
         <table class="table">
-            <thead><tr><th>Etiqueta</th><th>Área</th><th>Bloco</th><th>Cliente OAuth</th><th>Perfis autorizados</th><th>Ações</th></tr></thead>
+            <thead><tr><th>Etiqueta</th><th>Área</th><th>Bloco</th><th>Cliente OAuth</th><th>Entidade e localização</th><th>Perfis autorizados</th><th>Ações</th></tr></thead>
             <tbody>
             {% for block in blocks %}
                 <tr>
@@ -94,28 +128,14 @@
                         {% endif %}
                     </td>
                     <td>
-                        {% for p in permissions[block.tag] ?? [] %}
-                            <form method="post" action="{{ action_url }}" class="d-inline">
-                                {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'revoke'} %}
-                                <input type="hidden" name="tag" value="{{ block.tag }}">
-                                <input type="hidden" name="profiles_id" value="{{ p.profiles_id }}">
-                                <button class="btn btn-sm btn-outline-secondary" title="Revogar">{{ p.name }} &times;</button>
-                            </form>
-                        {% else %}
-                            <em>nenhum</em>
-                        {% endfor %}
-                        <form method="post" action="{{ action_url }}" class="d-inline-flex gap-1 mt-1">
-                            {% include '@instaladorinventarioplugin/_hidden.html.twig' with {action: 'grant'} %}
-                            <input type="hidden" name="tag" value="{{ block.tag }}">
-                            <div style="min-width: 10rem;">
-                                <label for="instalador-profile-{{ loop.index }}" class="visually-hidden">Liberar perfil</label>
-                                <select id="instalador-profile-{{ loop.index }}" name="profiles_id" class="form-select form-select-sm instalador-searchable-select" required>
-                                    <option value="">Liberar perfil...</option>
-                                    {% for id, name in profiles %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
-                                </select>
-                            </div>
-                            <button class="btn btn-sm btn-outline-primary">Liberar</button>
-                        </form>
+                        {{ block.entities_id is null ? '—' : get_item_name('Entity', block.entities_id) }}<br>
+                        <small class="text-muted">{{ block.locations_id is null ? 'sem localização' : get_item_name('Location', block.locations_id) }}</small>
+                    </td>
+                    <td>
+                        <div class="d-flex flex-wrap gap-1">
+                            {% for id in super_admins %}<span class="badge bg-secondary-lt">{{ profiles[id] ?? ('#' ~ id) }}</span>{% endfor %}
+                            {% for p in permissions[block.tag] ?? [] %}<span class="badge bg-blue-lt">{{ p.name }}</span>{% endfor %}
+                        </div>
                     </td>
                     <td>
                         <div class="d-inline-flex align-items-center gap-1">
@@ -141,7 +161,7 @@
                     </td>
                 </tr>
             {% else %}
-                <tr><td colspan="6"><em>Nenhum bloco cadastrado.</em></td></tr>
+                <tr><td colspan="7"><em>Nenhum bloco cadastrado.</em></td></tr>
             {% endfor %}
             </tbody>
         </table>
@@ -149,5 +169,34 @@
     <div class="text-center mt-3">
         <a href="{{ back_url }}" class="btn btn-outline-secondary">Voltar</a>
     </div>
-    {% include '@instaladorinventarioplugin/_searchable_selects.html.twig' %}
+    <style>
+        .instalador-locked .select2-selection__choice__remove { display: none; }
+        /* Altura ajustável pela alça do canto, como o campo de e-mails do glpinewentity. */
+        #instalador-profiles + .select2-container .select2-selection--multiple { resize: vertical; overflow: auto; }
+    </style>
+    <script>
+        $(function () {
+            // O Dropdown::show do GLPI não repassa templateResult: a lista aberta usa o mesmo texto da seleção.
+            const clientSelect = $('#dropdown_oauthclients_id1').data('select2');
+            if (clientSelect) {
+                clientSelect.options.set('templateResult', instaladorClientResult);
+            }
+
+            // Como os e-mails do glpinewentity: etiquetas com "x"; Super-Admin fica sem "x".
+            $('#instalador-profiles').select2({
+                width: '100%',
+                placeholder: 'Adicionar perfil',
+                templateSelection: function (data, container) {
+                    if ($(data.element).data('locked')) {
+                        $(container).addClass('instalador-locked');
+                    }
+                    return data.text;
+                },
+            }).on('select2:unselecting', function (event) {
+                if ($(event.params.args.data.element).data('locked')) {
+                    event.preventDefault();
+                }
+            });
+        });
+    </script>
 {% endblock %}

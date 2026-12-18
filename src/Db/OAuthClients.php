@@ -26,15 +26,15 @@ final class OAuthClients implements CredentialProvider
     /**
      * Clientes elegíveis para o administrador escolher. Nunca inclui o secret.
      *
-     * @return array<string, array{name:string, allowed_ips:string}> identificador => dados exibíveis
+     * @return array<string, array{id:int, name:string, allowed_ips:string}> identificador => dados exibíveis
      */
     public function eligible(): array
     {
         global $DB;
         $clients = [];
-        foreach ($DB->request(['SELECT' => ['identifier', 'name', 'scopes', 'allowed_ips'], 'FROM' => 'glpi_oauthclients', 'WHERE' => ['is_active' => 1], 'ORDER' => 'name']) as $row) {
+        foreach ($DB->request(['SELECT' => ['id', 'identifier', 'name', 'scopes', 'allowed_ips'], 'FROM' => 'glpi_oauthclients', 'WHERE' => ['is_active' => 1], 'ORDER' => 'name']) as $row) {
             if (ScopePolicy::isInventoryOnly($row['scopes'])) {
-                $clients[$row['identifier']] = ['name' => $row['name'], 'allowed_ips' => trim((string) $row['allowed_ips'])];
+                $clients[$row['identifier']] = ['id' => (int) $row['id'], 'name' => $row['name'], 'allowed_ips' => trim((string) $row['allowed_ips'])];
             }
         }
 

@@ -53,18 +53,25 @@ final class AdminRepository
         return $DB->request(['FROM' => DbPolicy::BLOCKS, 'WHERE' => ['id' => $id]])->current() ?: null;
     }
 
-    public function saveBlock(?int $id, string $tag, string $label, string $area, string $areaLabel, string $client): ?string
+    /**
+     * @param array{entities_id:?int, locations_id:?int} $rules entidade e localização atribuídas pelas regras do bloco
+     * @param list<int> $profiles perfis autorizados no bloco
+     */
+    public function saveBlock(?int $id, string $tag, string $label, string $area, string $areaLabel, string $client, array $rules, array $profiles): ?string
     {
         global $DB;
         $data = ['tag' => $tag, 'label' => $label, 'area' => $area, 'area_label' => $areaLabel,
-            'oauthclients_identifier' => $client];
+            'oauthclients_identifier' => $client] + $rules;
         $error = 'Não foi possível salvar o bloco.';
         if ($id === null) {
             if ($this->blockExists($tag)) {
                 return 'Já existe um bloco com essa etiqueta.';
             }
+            if (!$DB->insert(DbPolicy::BLOCKS, $data + ['is_active' => 1])) {
+                return $error;
+            }
 
-            return $DB->insert(DbPolicy::BLOCKS, $data + ['is_active' => 1]) ? null : $error;
+            return $this->afterSave((int) $DB->insertId(), $tag, $rules, $profiles);
         }
 
         $DB->beginTransaction();
@@ -91,13 +98,21 @@ final class AdminRepository
             }
             $DB->commit();
             $committed = true;
-
-            return null;
         } finally {
             if (!$committed) {
                 $DB->rollBack();
             }
         }
+
+        return $this->afterSave($id, $tag, $rules, $profiles);
+    }
+
+    private function afterSave(int $id, string $tag, array $rules, array $profiles): ?string
+    {
+        $this->setPermissions($tag, $profiles);
+
+        return InventoryRules::sync($id, $tag, $rules)
+            ? null : 'O bloco foi salvo, mas não foi possível gravar as regras de entidade e localização.';
     }
 
     public function setBlockActive(int $id, bool $active): bool
@@ -110,21 +125,23 @@ final class AdminRepository
     public function deleteBlock(string $tag): void
     {
         global $DB;
+        $block = $DB->request(['SELECT' => ['id'], 'FROM' => DbPolicy::BLOCKS, 'WHERE' => ['tag' => $tag]])->current();
+        if ($block) {
+            InventoryRules::sync((int) $block['id'], $tag, []);
+        }
         $DB->delete(DbPolicy::PERMISSIONS, ['tag' => $tag]);
         $DB->delete(DbPolicy::BLOCKS, ['tag' => $tag]);
     }
 
-    public function grant(int $profilesId, string $tag): void
+    /** @param list<int> $profileIds perfis autorizados no bloco (os Super-Admin não são gravados: já autorizam todos) */
+    public function setPermissions(string $tag, array $profileIds): void
     {
         global $DB;
-        if (count($DB->request(['FROM' => DbPolicy::PERMISSIONS, 'WHERE' => ['profiles_id' => $profilesId, 'tag' => $tag]])) === 0) {
+        $profileIds = array_values(array_diff($profileIds, DbPolicy::superAdminProfiles()));
+        $DB->delete(DbPolicy::PERMISSIONS, ['tag' => $tag] + ($profileIds === [] ? [] : ['NOT' => ['profiles_id' => $profileIds]]));
+        $current = array_column(iterator_to_array($DB->request(['FROM' => DbPolicy::PERMISSIONS, 'WHERE' => ['tag' => $tag]]), false), 'profiles_id');
+        foreach (array_diff($profileIds, array_map('intval', $current)) as $profilesId) {
             $DB->insert(DbPolicy::PERMISSIONS, ['profiles_id' => $profilesId, 'tag' => $tag]);
         }
-    }
-
-    public function revoke(int $profilesId, string $tag): void
-    {
-        global $DB;
-        $DB->delete(DbPolicy::PERMISSIONS, ['profiles_id' => $profilesId, 'tag' => $tag]);
     }
 }

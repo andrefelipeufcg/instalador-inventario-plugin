@@ -69,6 +69,8 @@ function plugin_instaladorinventarioplugin_install(): bool
         `area` varchar(64) NOT NULL,
         `area_label` varchar(255) NOT NULL,
         `oauthclients_identifier` varchar(255) NOT NULL,
+        `entities_id` int unsigned DEFAULT NULL,
+        `locations_id` int unsigned DEFAULT NULL,
         `is_active` tinyint NOT NULL DEFAULT 1,
         PRIMARY KEY (`id`),
         UNIQUE KEY `tag` (`tag`),
@@ -97,6 +99,8 @@ function plugin_instaladorinventarioplugin_install(): bool
     $migration->addField($requests, 'origin', "varchar(64) NOT NULL DEFAULT ''", ['after' => 'ip']);
     $migration->addField($requests, 'created', 'int unsigned NOT NULL DEFAULT 0', ['after' => 'origin']);
     $migration->addKey($requests, ['origin', 'expires'], 'origin_expires');
+    $migration->addField(DbPolicy::BLOCKS, 'entities_id', 'int unsigned DEFAULT NULL', ['after' => 'oauthclients_identifier']);
+    $migration->addField(DbPolicy::BLOCKS, 'locations_id', 'int unsigned DEFAULT NULL', ['after' => 'entities_id']);
     $migration->executeMigration();
 
     if (Config::getConfigurationValues(Settings::CONTEXT) === []) {

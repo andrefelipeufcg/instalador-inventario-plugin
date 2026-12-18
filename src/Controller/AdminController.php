@@ -9,6 +9,7 @@ use Glpi\Security\Attribute\SecurityStrategy;
 use GlpiPlugin\Instaladorinventarioplugin\Audit;
 use GlpiPlugin\Instaladorinventarioplugin\Csrf;
 use GlpiPlugin\Instaladorinventarioplugin\Db\AdminRepository;
+use GlpiPlugin\Instaladorinventarioplugin\Db\DbPolicy;
 use GlpiPlugin\Instaladorinventarioplugin\Db\OAuthClients;
 use GlpiPlugin\Instaladorinventarioplugin\Limits;
 use GlpiPlugin\Instaladorinventarioplugin\Settings;
@@ -38,6 +39,11 @@ final class AdminController extends AbstractController
             return new RedirectResponse(Settings::webPath('/admin'));
         }
 
+        $clients = (new OAuthClients())->eligible();
+        $permissions = $repository->permissionsByTag();
+        $currentClient = $editingBlock['oauthclients_identifier'] ?? '';
+        $canCreateClient = \Session::haveRight(\OAuthClient::$rightname, CREATE);
+
         return $this->render('@instaladorinventarioplugin/admin.html.twig', [
             'enabled' => Settings::enabled(),
             'server_url' => Settings::inventoryUrl(),
@@ -45,9 +51,17 @@ final class AdminController extends AbstractController
             'limit_spec' => Limits::SPEC,
             'limit_labels' => Limits::LABELS,
             'blocks' => $repository->blocks(),
-            'permissions' => $repository->permissionsByTag(),
+            'permissions' => $permissions,
             'profiles' => $repository->profiles(),
-            'clients' => (new OAuthClients())->eligible(),
+            'super_admins' => DbPolicy::superAdminProfiles(),
+            'selected_profiles' => array_column($editingBlock ? ($permissions[$editingBlock['tag']] ?? []) : [], 'profiles_id'),
+            'clients' => $clients,
+            'client_ips' => array_column($clients, 'allowed_ips', 'id'),
+            'client_dropdown' => $this->clientDropdown(
+                $clients[$currentClient]['id'] ?? 0,
+                $currentClient !== '' && !isset($clients[$currentClient]),
+                $canCreateClient
+            ),
             'editing_block' => $editingBlock,
             'action_url' => Settings::webPath('/admin'),
             'approval_url' => Settings::webPath(ApprovalController::PATH),
@@ -75,8 +89,6 @@ final class AdminController extends AbstractController
             'save_block' => $this->saveBlock($repository, $input),
             'set_block_active' => $this->setBlockActive($repository, $input),
             'delete_block' => $this->guardTag($repository, $tag) ?? $this->done(fn () => $repository->deleteBlock($tag)),
-            'grant' => $this->grant($repository, (int) $input->get('profiles_id'), $tag, true),
-            'revoke' => $this->grant($repository, (int) $input->get('profiles_id'), $tag, false),
             default => 'Ação desconhecida.',
         };
         if ($error !== null) {
@@ -129,16 +141,42 @@ final class AdminController extends AbstractController
         }
         $tag = (string) $input->get('tag');
         $area = (string) $input->get('area');
-        $client = (string) $input->get('client');
+        $clientId = (int) $input->get('oauthclients_id');
         $label = trim((string) $input->get('label'));
         $areaLabel = trim((string) $input->get('area_label'));
         if (preg_match(self::SLUG, $tag) !== 1 || preg_match(self::SLUG, $area) !== 1 || $label === '' || $areaLabel === '') {
             return 'Etiqueta e área aceitam letras, números, "-" e "_"; os rótulos são obrigatórios.';
         }
-        if (!array_key_exists($client, (new OAuthClients())->eligible())) {
+        $client = array_key_first(array_filter((new OAuthClients())->eligible(), static fn ($c) => $c['id'] === $clientId));
+        if ($client === null) {
             return 'Escolha um cliente OAuth ativo cujo único escopo seja "inventory".';
         }
-        return $repository->saveBlock($id, $tag, mb_substr($label, 0, 255), $area, mb_substr($areaLabel, 0, 255), $client);
+        $profiles = array_map('intval', $input->all('profiles'));
+        if (array_diff($profiles, array_keys($repository->profiles())) !== []) {
+            return 'Perfil inexistente.';
+        }
+        $rules = ['entities_id' => $this->dropdownValue($input, \Entity::class), 'locations_id' => $this->dropdownValue($input, \Location::class)];
+        if (in_array(false, $rules, true)) {
+            return 'Entidade ou localização inexistente.';
+        }
+        if (($rules['entities_id'] !== null && !\Session::haveRight(\RuleImportEntity::$rightname, UPDATE))
+            || ($rules['locations_id'] !== null && !\Session::haveRight(\RuleLocation::$rightname, UPDATE))) {
+            return 'Seu perfil não pode alterar as regras de entidade ou de localização.';
+        }
+
+        return $repository->saveBlock($id, $tag, mb_substr($label, 0, 255), $area, mb_substr($areaLabel, 0, 255), (string) $client, $rules, $profiles);
+    }
+
+    /** Item escolhido no dropdown do GLPI; null é "não definir" (-1 em entidades, onde 0 é a raiz; 0 nos demais). */
+    private function dropdownValue(InputBag $input, string $itemtype): int|false|null
+    {
+        $name = $itemtype::getForeignKeyField();
+        $value = filter_var($input->get($name), FILTER_VALIDATE_INT);
+        if ($value === false || $value < ($itemtype === \Entity::class ? 0 : 1)) {
+            return null;
+        }
+
+        return (new $itemtype())->getFromDB($value) ? $value : false;
     }
 
     private function blockId(InputBag $input, string $key = 'id'): int|false
@@ -162,14 +200,38 @@ final class AdminController extends AbstractController
         return $repository->blockExists($tag) ? null : 'Bloco inexistente.';
     }
 
-    private function grant(AdminRepository $repository, int $profilesId, string $tag, bool $grant): ?string
+    /**
+     * Dropdown nativo do GLPI (busca e "i"), só com clientes elegíveis. O "+" nativo só existe para
+     * CommonDropdown; aqui ele é acrescentado ao mesmo grupo de ícones e a largura do campo é recalculada.
+     */
+    private function clientDropdown(int $value, bool $unavailable, bool $canCreate): string
     {
-        if (!isset($repository->profiles()[$profilesId]) || !$repository->blockExists($tag)) {
-            return 'Perfil ou bloco inexistente.';
+        $html = \Dropdown::show(\OAuthClient::class, [
+            'name' => 'oauthclients_id',
+            'value' => $value,
+            'rand' => 1,
+            'width' => '100%',
+            'display' => false,
+            'required' => true,
+            'emptylabel' => $unavailable ? 'Cliente atual indisponível — selecione outro' : 'Selecione',
+            'condition' => ['is_active' => 1, 'scopes' => json_encode(['inventory'])],
+            // Texto "Nome (IPs permitidos: ...)" montado no navegador a partir de client_ips (a lista aberta é ajustada no template).
+            'templateSelection' => 'instaladorClientSelection',
+        ]);
+        $end = strrpos($html, '</div>');
+        if (!$canCreate || $end === false) {
+            return $html;
         }
-        $grant ? $repository->grant($profilesId, $tag) : $repository->revoke($profilesId, $tag);
+        // Mesmo "+" que o GLPI gera para CommonDropdown: o formulário nativo do cliente OAuth num modal.
+        $plus = '<div class="btn btn-outline-secondary" title="' . __s('Add') . '" data-bs-toggle="modal" data-bs-target="#add_dropdown_oauthclients_id1">'
+            . \Ajax::createIframeModalWindow('add_dropdown_oauthclients_id1', \OAuthClient::getFormURL(), ['display' => false])
+            . '<span data-bs-toggle="tooltip"><i class="ti ti-plus"></i><span class="sr-only">' . __s('Add') . '</span></span></div>';
 
-        return null;
+        // O GLPI calcula a largura para 1 ícone ("i") e a grava escapada no JS do select2.
+        $from = '(1 * 0.9em) + (18px * 1)';
+        $to = '(2 * 0.9em) + (18px * 2)';
+
+        return str_replace([$from, jsescape($from)], [$to, jsescape($to)], substr_replace($html, $plus, $end, 0));
     }
 
     private function done(callable $action): ?string
