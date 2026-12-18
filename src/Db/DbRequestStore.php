@@ -121,6 +121,12 @@ final class DbRequestStore implements RequestStore
         return $DB->affectedRows() === 1;
     }
 
+    public function updatePendingIp(string $deviceHash, string $ip): void
+    {
+        global $DB;
+        $DB->update(self::TABLE, ['ip' => $ip], ['device_hash' => $deviceHash, 'blocks_id' => null]);
+    }
+
     public function findByDevice(string $deviceHash, int $now): ?array
     {
         global $DB;

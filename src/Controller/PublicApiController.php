@@ -57,7 +57,7 @@ final class PublicApiController extends AbstractController
             if ($device === '') {
                 throw new PairingException(401);
             }
-            $result = Services::pairing()->claim($device, $now);
+            $result = Services::pairing()->claim($device, $now, (string) $request->getClientIp());
             if ($result['status'] === 'pending') {
                 return [202, ['status' => 'pending']];
             }
