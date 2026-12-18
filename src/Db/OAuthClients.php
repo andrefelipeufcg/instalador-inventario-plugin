@@ -14,7 +14,7 @@ final class OAuthClients implements CredentialProvider
             'FROM' => 'glpi_oauthclients',
             'WHERE' => ['identifier' => $clientIdentifier, 'is_active' => 1],
         ])->current();
-        if (!$row || !ScopePolicy::isInventoryOnly($row['scopes'])) {
+        if (!$row || !self::usable($row)) {
             return null;
         }
         // Leitura do cliente OAuth no momento da entrega.
@@ -46,12 +46,18 @@ final class OAuthClients implements CredentialProvider
         global $DB;
         $clients = [];
         foreach ($DB->request(['SELECT' => ['id', 'identifier', 'name', 'scopes', 'grants', 'allowed_ips'], 'FROM' => 'glpi_oauthclients', 'WHERE' => ['is_active' => 1], 'ORDER' => 'name']) as $row) {
-            // O agente pede o token com client_credentials; sem esse grant o inventário falharia.
-            if (ScopePolicy::isInventoryOnly($row['scopes']) && in_array('client_credentials', (array) (json_decode((string) $row['grants'], true) ?? []), true)) {
+            if (self::usable($row)) {
                 $clients[$row['identifier']] = ['id' => (int) $row['id'], 'name' => $row['name'], 'allowed_ips' => trim((string) $row['allowed_ips'])];
             }
         }
 
         return $clients;
+    }
+
+    /** Só o escopo inventory e o grant client_credentials, com que o agente pede o token; sem ele o inventário falharia. */
+    private static function usable(array $row): bool
+    {
+        return ScopePolicy::isInventoryOnly($row['scopes'])
+            && in_array('client_credentials', (array) (json_decode((string) $row['grants'], true) ?? []), true);
     }
 }
