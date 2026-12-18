@@ -52,7 +52,7 @@ final class ApprovalController extends AbstractController
         }
         $choices = (new DbPolicy())->blocksFor($this->profileId());
         if ((string) $request->request->get('action') === 'delete') {
-            if (!\Session::haveRight('config', UPDATE) || $choices === []) {
+            if ($choices === []) {
                 throw new AccessDeniedHttpException();
             }
             $code = PairingService::cleanCode((string) $request->request->get('codigo'));
@@ -103,7 +103,7 @@ final class ApprovalController extends AbstractController
         $area = isset($areas[$area]) ? $area : null;
         $leaves = array_filter($choices, static fn (array $b): bool => $b['area'] === $area);
         $canConfigure = \Session::haveRight('config', UPDATE);
-        $showQueue = $canConfigure && $choices !== [] && $pending === null && !$authorizationRegistered;
+        $showQueue = $choices !== [] && $pending === null && !$authorizationRegistered;
 
         $response = $this->render('@instaladorinventarioplugin/aprove.html.twig', [
             'choices' => $choices, 'code' => $code, 'pending' => $pending, 'message' => $message,
