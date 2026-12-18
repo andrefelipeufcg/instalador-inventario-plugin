@@ -12,17 +12,21 @@ final class DbPolicy implements AuthorizationPolicy
     public function blocksFor(int $profilesId): array
     {
         global $DB;
-        $tags = [];
-        foreach ($DB->request(['FROM' => self::PERMISSIONS, 'WHERE' => ['profiles_id' => $profilesId]]) as $row) {
-            $tags[] = $row['tag'];
-        }
-        if ($tags === []) {
-            return [];
+        $where = ['is_active' => 1];
+        if (!in_array($profilesId, self::superAdminProfiles(), true)) {
+            $tags = [];
+            foreach ($DB->request(['FROM' => self::PERMISSIONS, 'WHERE' => ['profiles_id' => $profilesId]]) as $row) {
+                $tags[] = $row['tag'];
+            }
+            if ($tags === []) {
+                return [];
+            }
+            $where['tag'] = $tags;
         }
         $blocks = [];
         foreach ($DB->request([
             'FROM' => self::BLOCKS,
-            'WHERE' => ['tag' => $tags, 'is_active' => 1],
+            'WHERE' => $where,
             'ORDER' => ['area', 'tag'],
         ]) as $row) {
             $blocks[$row['tag']] = [
@@ -34,6 +38,17 @@ final class DbPolicy implements AuthorizationPolicy
         }
 
         return $blocks;
+    }
+
+    /**
+     * Perfis Super-Admin do GLPI (centrais que alteram perfis): autorizam todos os blocos, sem registro e sem como remover.
+     * Já podem se dar qualquer direito, então isso não amplia privilégio.
+     *
+     * @return list<int>
+     */
+    public static function superAdminProfiles(): array
+    {
+        return array_map('intval', \Profile::getSuperAdminProfilesId());
     }
 
     public function userHasProfile(int $usersId, int $profilesId): bool
