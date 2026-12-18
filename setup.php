@@ -4,7 +4,7 @@ use Glpi\Http\SessionManager;
 use Glpi\Plugin\Hooks;
 use GlpiPlugin\Instaladorinventarioplugin\ComputerTab;
 
-define('PLUGIN_INSTALADORINVENTARIOPLUGIN_VERSION', '1.1.0');
+define('PLUGIN_INSTALADORINVENTARIOPLUGIN_VERSION', '1.1.1');
 define('PLUGIN_INSTALADORINVENTARIOPLUGIN_MIN_GLPI_VERSION', '11.0.0');
 define('PLUGIN_INSTALADORINVENTARIOPLUGIN_MAX_GLPI_VERSION', '12.0.99');
 
