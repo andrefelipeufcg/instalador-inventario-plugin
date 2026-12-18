@@ -51,7 +51,7 @@ final class ComputerTab extends \CommonGLPI
         }
 
         $tag = (string) $agent['tag'];
-        $match = ['legacy_tag' => $tag] + (ctype_digit($tag) ? ['id' => (int) $tag] : []);
+        $match = ['legacy_tag' => $tag] + (DbPolicy::isIdTag($tag) ? ['id' => (int) $tag] : []);
 
         return $DB->request(['FROM' => DbPolicy::BLOCKS, 'WHERE' => ['OR' => $match], 'LIMIT' => 1])->current() ?: null;
     }

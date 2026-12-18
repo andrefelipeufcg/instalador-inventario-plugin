@@ -226,7 +226,7 @@ final class AdminController extends AbstractController
             'display' => false,
             'required' => true,
             'emptylabel' => $unavailable ? 'Cliente atual indisponível — selecione outro' : 'Selecione',
-            'condition' => ['is_active' => 1, 'scopes' => json_encode(['inventory'])],
+            'condition' => ['is_active' => 1, 'scopes' => json_encode(['inventory']), 'grants' => ['LIKE', '%"client_credentials"%']],
             // Texto "Nome (IPs permitidos: ...)" montado no navegador a partir de client_ips (a lista aberta é ajustada no template).
             'templateSelection' => 'instaladorClientSelection',
         ]);

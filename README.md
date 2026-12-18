@@ -57,6 +57,7 @@ Copie a nova versão sobre `plugins/instaladorinventarioplugin` e use **Atualiza
 - dá a cada área o nome que a tela de aprovação já mostrava;
 - acrescenta a etiqueta antiga entre parênteses a um bloco cuja área e nome se repetem;
 - guarda a etiqueta antiga, para que os computadores já instalados continuem casando com as regras e com a aba do computador;
+- dá um id novo ao bloco cujo id seja igual à etiqueta antiga numérica de outro bloco, e faz os próximos ids começarem depois da maior etiqueta numérica, para que uma tag nunca aponte para dois blocos;
 - remove as permissões e as solicitações aprovadas de blocos que não existem mais.
 
 Atualize o plugin antes de distribuir instaladores novos; instaladores anteriores continuam funcionando, mas não repetem uma solicitação recusada, esperam no máximo 10 minutos e consultam cerca de 20 vezes por minuto (considere isso no limite de consultas).

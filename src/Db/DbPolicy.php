@@ -45,6 +45,12 @@ final class DbPolicy implements AuthorizationPolicy
      *
      * @return list<string>
      */
+    /** A tag que o instalador grava é o id em decimal, sem zeros à esquerda. */
+    public static function isIdTag(string $tag): bool
+    {
+        return $tag !== '' && (string) (int) $tag === $tag;
+    }
+
     public static function agentTags(array $block): array
     {
         return array_values(array_filter([(string) $block['id'], (string) ($block['legacy_tag'] ?? '')], 'strlen'));

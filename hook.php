@@ -126,6 +126,31 @@ function plugin_instaladorinventarioplugin_migrate_block_ids(Migration $migratio
     $blocks = DbPolicy::BLOCKS;
     $oldBlocks = $DB->fieldExists($blocks, 'tag');
 
+    // A etiqueta antiga e o id viram tags de inventário: uma etiqueta antiga numérica não pode ser o id de
+    // outro bloco. Esse bloco ganha um id novo, e os próximos ids começam depois da maior etiqueta numérica.
+    if ($oldBlocks) {
+        $numeric = [];
+        $next = 1;
+        foreach ($DB->request(['SELECT' => ['id', 'tag'], 'FROM' => $blocks]) as $row) {
+            $next = max($next, (int) $row['id'] + 1);
+            if (DbPolicy::isIdTag((string) $row['tag'])) {
+                $numeric[] = (int) $row['tag'];
+                $next = max($next, (int) $row['tag'] + 1);
+            }
+        }
+        foreach ($numeric as $tag) {
+            $taken = $DB->request(['SELECT' => ['id', 'tag'], 'FROM' => $blocks, 'WHERE' => ['id' => $tag]])->current();
+            if ($taken && (string) $taken['tag'] !== (string) $tag) {
+                $DB->update($blocks, ['id' => $next], ['id' => $tag]);
+                InventoryRules::sync($tag, [], '', '', []);
+                $next++;
+            }
+        }
+        if ($numeric !== []) {
+            $DB->doQuery('ALTER TABLE `' . $blocks . '` AUTO_INCREMENT = ' . $next);
+        }
+    }
+
     // Etiqueta antiga => id do bloco: os computadores instalados antes continuam enviando essa etiqueta.
     $tagToId = [];
     foreach ($DB->request(['FROM' => $blocks]) as $row) {
@@ -172,12 +197,17 @@ function plugin_instaladorinventarioplugin_migrate_block_ids(Migration $migratio
         $DB->update($blocks, ['area' => $names[$row['area']], 'legacy_tag' => $row['tag']], ['id' => $row['id']]);
     }
     // Área e bloco passam a ser únicos: um nome repetido ganha a etiqueta antiga entre parênteses.
+    // O nome gerado também não pode repetir outro bloco; se repetir, ganha um número.
     foreach ($DB->request(['FROM' => $blocks, 'ORDER' => 'id']) as $row) {
-        $clash = ['area' => $row['area'], 'label' => $row['label'], 'id' => ['<', $row['id']]];
-        if (count($DB->request(['SELECT' => ['id'], 'FROM' => $blocks, 'WHERE' => $clash])) > 0) {
-            $suffix = ' (' . $row['tag'] . ')';
-            $DB->update($blocks, ['label' => mb_substr($row['label'], 0, 255 - mb_strlen($suffix)) . $suffix], ['id' => $row['id']]);
+        $exists = static fn (string $label, array $id): bool => count($DB->request(['SELECT' => ['id'], 'FROM' => $blocks, 'WHERE' => ['area' => $row['area'], 'label' => $label, 'id' => $id]])) > 0;
+        if (!$exists($row['label'], ['<', $row['id']])) {
+            continue;
         }
+        for ($n = 1, $label = null; $label === null || $exists($label, ['<>', $row['id']]); $n++) {
+            $suffix = ' (' . $row['tag'] . ($n > 1 ? ' ' . $n : '') . ')';
+            $label = mb_substr($row['label'], 0, 255 - mb_strlen($suffix)) . $suffix;
+        }
+        $DB->update($blocks, ['label' => $label], ['id' => $row['id']]);
     }
     $migration->dropKey($blocks, 'tag');
     $migration->dropKey($blocks, 'area');
