@@ -12,28 +12,59 @@ final class DbPolicy implements AuthorizationPolicy
     public function blocksFor(int $profilesId): array
     {
         global $DB;
-        $tags = [];
-        foreach ($DB->request(['FROM' => self::PERMISSIONS, 'WHERE' => ['profiles_id' => $profilesId]]) as $row) {
-            $tags[] = $row['tag'];
-        }
-        if ($tags === []) {
-            return [];
+        $where = ['is_active' => 1];
+        if (!in_array($profilesId, self::superAdminProfiles(), true)) {
+            $ids = [];
+            foreach ($DB->request(['FROM' => self::PERMISSIONS, 'WHERE' => ['profiles_id' => $profilesId]]) as $row) {
+                $ids[] = (int) $row['blocks_id'];
+            }
+            if ($ids === []) {
+                return [];
+            }
+            $where['id'] = $ids;
         }
         $blocks = [];
         foreach ($DB->request([
             'FROM' => self::BLOCKS,
-            'WHERE' => ['tag' => $tags, 'is_active' => 1],
-            'ORDER' => ['area', 'tag'],
+            'WHERE' => $where,
+            'ORDER' => ['area', 'label'],
         ]) as $row) {
-            $blocks[$row['tag']] = [
+            $blocks[(int) $row['id']] = [
                 'label' => $row['label'],
                 'area' => $row['area'],
-                'area_label' => $row['area_label'],
                 'client' => $row['oauthclients_identifier'],
             ];
         }
 
         return $blocks;
+    }
+
+    /**
+     * Etiquetas que o agente envia para o bloco: o id e, em blocos criados antes da 1.2.0, a etiqueta
+     * digitada na época (computadores instalados antes continuam com ela até serem reinstalados).
+     *
+     * @return list<string>
+     */
+    /** A tag que o instalador grava é o id em decimal, sem zeros à esquerda. */
+    public static function isIdTag(string $tag): bool
+    {
+        return $tag !== '' && (string) (int) $tag === $tag;
+    }
+
+    public static function agentTags(array $block): array
+    {
+        return array_values(array_filter([(string) $block['id'], (string) ($block['legacy_tag'] ?? '')], 'strlen'));
+    }
+
+    /**
+     * Perfis Super-Admin do GLPI (centrais que alteram perfis): autorizam todos os blocos, sem registro e sem como remover.
+     * Já podem se dar qualquer direito, então isso não amplia privilégio.
+     *
+     * @return list<int>
+     */
+    public static function superAdminProfiles(): array
+    {
+        return array_map('intval', \Profile::getSuperAdminProfilesId());
     }
 
     public function userHasProfile(int $usersId, int $profilesId): bool

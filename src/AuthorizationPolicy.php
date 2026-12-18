@@ -5,9 +5,9 @@ namespace GlpiPlugin\Instaladorinventarioplugin;
 interface AuthorizationPolicy
 {
     /**
-     * Blocos ativos que o perfil pode autorizar, indexados pela etiqueta.
+     * Blocos ativos que o perfil pode autorizar, indexados pelo id do bloco.
      *
-     * @return array<string, array{label:string, area:string, area_label:string, client:string}>
+     * @return array<int, array{label:string, area:string, client:string}>
      */
     public function blocksFor(int $profilesId): array;
 

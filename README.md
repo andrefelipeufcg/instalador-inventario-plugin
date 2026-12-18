@@ -52,7 +52,15 @@ Complementos recomendados, fora do plugin: [`limit_req`](https://nginx.org/en/do
 
 ## Atualização
 
-Copie a nova versão sobre `plugins/instaladorinventarioplugin` e use **Atualizar** em Configurar > Plugins. A atualização acrescenta colunas à tabela de solicitações e preserva blocos, permissões e configuração. Atualize o plugin antes de distribuir instaladores novos; instaladores anteriores continuam funcionando, mas não repetem uma solicitação recusada, esperam no máximo 10 minutos e consultam cerca de 20 vezes por minuto (considere isso no limite de consultas).
+Copie a nova versão sobre `plugins/instaladorinventarioplugin` e use **Atualizar** em Configurar > Plugins. A atualização acrescenta colunas às tabelas de solicitações e de blocos e preserva blocos, permissões e configuração. Na 1.2.0 a etiqueta e a chave da área deixam de existir: cada bloco passa a ser identificado pelo id e fica só com a área e o bloco. A atualização:
+
+- dá a cada área o nome que a tela de aprovação já mostrava;
+- acrescenta a etiqueta antiga entre parênteses a um bloco cuja área e nome se repetem;
+- guarda a etiqueta antiga, para que os computadores já instalados continuem casando com as regras e com a aba do computador;
+- dá um id novo ao bloco cujo id seja igual à etiqueta antiga numérica de outro bloco, e faz os próximos ids começarem depois da maior etiqueta numérica, para que uma tag nunca aponte para dois blocos;
+- remove as permissões e as solicitações aprovadas de blocos que não existem mais.
+
+Atualize o plugin antes de distribuir instaladores novos; instaladores anteriores continuam funcionando, mas não repetem uma solicitação recusada, esperam no máximo 10 minutos e consultam cerca de 20 vezes por minuto (considere isso no limite de consultas).
 
 ## Configuração
 
@@ -60,11 +68,22 @@ O repositório se chama `instalador-inventario-plugin`, mas a pasta no GLPI deve
 
 Configurar > Plugins > Instalador de inventário (exige o direito de configuração do GLPI):
 
-1. Cadastre cada bloco: etiqueta (`STI-AA`), área, rótulos e o cliente OAuth correspondente. Para setores sem blocos, use a mesma etiqueta e área (`CFP`).
-2. Libere os perfis que podem autorizar cada bloco.
-3. Ative o interruptor.
+1. Cadastre cada bloco: a **Área** (por exemplo, `STI`), o **Bloco** (`Bloco BB`) e o cliente OAuth correspondente. O técnico escolhe a área e depois o bloco na tela de aprovação, no momento de instalar o agente. Não pode haver dois blocos com a mesma área e o mesmo nome. Para setores sem blocos, cadastre um bloco só na área; ele já vem escolhido na aprovação.
+   - O instalador grava no agente, como etiqueta de inventário, o id do bloco. Por isso, renomear a área ou o bloco não exige reinstalar os computadores.
+   - O **+** ao lado do cliente OAuth abre o formulário de cliente OAuth do GLPI num modal. Exige o direito de criar clientes OAuth. Para o cliente aparecer na lista, ele precisa estar ativo, com o grant "Client credentials" e só o escopo `inventory`.
+   - **Entidade** e **Localização** são opcionais. Cada uma vira uma regra do GLPI com o critério "Etiqueta de inventário" igual ao id do bloco (ou à etiqueta antiga, em blocos criados antes da 1.2.0):
+     - a entidade, em Regras para atribuir entidade;
+     - a localização, em Regras de localização.
 
-O atalho de aprovação aparece na interface central quando o perfil ativo tem pelo menos um bloco ativo liberado. Não dá acesso à administração do plugin. A fila global e a exclusão de solicitações continuam restritas a perfis que também podem atualizar a configuração do GLPI.
+     As regras ficam no topo da lista. O plugin as recria ao salvar o bloco e as remove junto com ele, então alterações feitas direto nessas regras se perdem. Exige o direito de alterar essas regras.
+   - **Perfis autorizados**: os perfis que podem aprovar instalações no bloco. Os perfis Super-Admin do GLPI (centrais que podem alterar perfis) aprovam em todos os blocos e não podem ser removidos.
+2. Ative o interruptor.
+
+O computador cujo agente envia a etiqueta de um bloco ganha a aba **Instalador do inventário**. Ela mostra a área, o bloco, o cliente OAuth, os IPs permitidos do cliente e a entidade e a localização das regras.
+
+O atalho de aprovação aparece na interface central quando o perfil ativo tem pelo menos um bloco ativo liberado. Não dá acesso à administração do plugin. Esses perfis também veem a lista de instalações pendentes e podem excluir solicitações. A lista mostra todas as pendentes, porque o bloco só é escolhido na aprovação; ao aprovar, o técnico só escolhe entre os blocos liberados para o perfil dele.
+
+Se o IP do computador, registrado quando o instalador abriu a solicitação, não estiver entre os IPs permitidos do cliente OAuth do bloco escolhido, a aprovação é recusada: o técnico vê o motivo, a solicitação é excluída e o instalador para. O GLPI recusaria o inventário desse computador de qualquer forma. Se o cliente OAuth do bloco estiver inexistente, inativo ou sem o grant "Client credentials", a aprovação também é recusada, mas a solicitação continua pendente para outro bloco ou para depois do ajuste.
 
 ## Empacotamento e releases
 
