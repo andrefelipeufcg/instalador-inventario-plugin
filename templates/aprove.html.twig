@@ -65,7 +65,7 @@
             {% if pending_installations %}
                 <p class="text-muted">O nome do computador é informado por quem fez a solicitação e não é verificado.</p>
                 <div class="table-responsive">
-                    <table class="table mb-0">
+                    <table class="table mb-0 text-nowrap">
                         <thead><tr><th scope="col">Computador (nome informado)</th><th scope="col">Origem (IP)</th><th scope="col">Código</th><th scope="col">Solicitado em</th><th scope="col">Expira em</th><th scope="col">Status</th><th scope="col">Ação</th></tr></thead>
                         <tbody>
                         {% for installation in pending_installations %}
