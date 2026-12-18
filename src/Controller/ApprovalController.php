@@ -65,6 +65,7 @@ final class ApprovalController extends AbstractController
             return $this->page($choices, '', null, '', $message);
         }
         $message = null;
+        $refused = false;
         $blockId = (int) $request->request->get('destination');
         $code = (string) $request->request->get('codigo');
         $reviewed = Services::pairing()->review($code, time());
@@ -74,6 +75,8 @@ final class ApprovalController extends AbstractController
                 'machine' => $reviewed['machine'] ?? '', 'ip' => $reviewed['ip'] ?? '']);
         } catch (PairingException $e) {
             $block = $choices[$blockId] ?? null;
+            // A solicitação foi excluída: não há o que fazer nesta tela, que mostra só o resultado.
+            $refused = $e->status === 422;
             $message = match ($e->status) {
                 409 => 'Código inválido, aprovado ou expirado.',
                 410 => $this->unavailable($code),
@@ -96,7 +99,7 @@ final class ApprovalController extends AbstractController
                 'machine' => $reviewed['machine'] ?? '', 'ip' => $reviewed['ip'] ?? '']);
         }
 
-        return $this->page($choices, '', null, '', $message, authorizationRegistered: $message === null);
+        return $this->page($choices, '', null, '', $message, authorizationRegistered: $message === null, refused: $refused);
     }
 
     private function unavailable(string $code): string
@@ -107,7 +110,7 @@ final class ApprovalController extends AbstractController
     }
 
     /** @param array<int, array<string,string>> $choices */
-    private function page(array $choices, string $code, ?array $pending, string $area, ?string $message, bool $authorizationRegistered = false): Response
+    private function page(array $choices, string $code, ?array $pending, string $area, ?string $message, bool $authorizationRegistered = false, bool $refused = false): Response
     {
         global $CFG_GLPI;
 
@@ -115,11 +118,11 @@ final class ApprovalController extends AbstractController
         $area = in_array($area, $areas, true) ? $area : null;
         $leaves = array_filter($choices, static fn (array $b): bool => $b['area'] === $area);
         $canConfigure = \Session::haveRight('config', UPDATE);
-        $showQueue = $choices !== [] && $pending === null && !$authorizationRegistered;
+        $showQueue = $choices !== [] && $pending === null && !$authorizationRegistered && !$refused;
 
         $response = $this->render('@instaladorinventarioplugin/aprove.html.twig', [
             'choices' => $choices, 'code' => $code, 'pending' => $pending, 'message' => $message,
-            'authorization_registered' => $authorizationRegistered,
+            'authorization_registered' => $authorizationRegistered, 'refused' => $refused,
             'show_pending_installations' => $showQueue,
             'pending_installations' => $showQueue ? (new DbRequestStore())->listPending(time()) : [],
             'areas' => $areas, 'area' => $area, 'leaves' => $leaves,
