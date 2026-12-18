@@ -69,13 +69,20 @@ final class PairingService
         return $code === '' ? null : $this->store->findPendingByCode($code, $now);
     }
 
-    public function aprove(string $code, string $tag, int $usersId, int $profilesId, int $now): void
+    public function aprove(string $code, int $blocksId, int $usersId, int $profilesId, int $now): void
     {
         $code = self::cleanCode($code);
-        if ($code === '' || !isset($this->policy->blocksFor($profilesId)[$tag])) {
+        $block = $code === '' ? null : ($this->policy->blocksFor($profilesId)[$blocksId] ?? null);
+        if ($block === null) {
             throw new PairingException(403);
         }
-        if (!$this->store->aprove($code, $tag, $usersId, $profilesId, $now)) {
+        // O GLPI recusaria o inventário deste IP com o cliente do bloco: a instalação não segue.
+        $pending = $this->store->findPendingByCode($code, $now);
+        if ($pending !== null && !$this->credentials->allowsIp($block['client'], $pending['ip'])) {
+            $this->store->deletePending($code);
+            throw new PairingException(422, 'ip_not_allowed');
+        }
+        if (!$this->store->aprove($code, $blocksId, $usersId, $profilesId, $now)) {
             throw new PairingException($this->store->isExpired($code, $now) ? 410 : 409);
         }
     }
@@ -93,11 +100,11 @@ final class PairingService
         if ($row === null) {
             throw new PairingException(410);
         }
-        if ($row['tag'] === null) {
+        if ($row['blocks_id'] === null) {
             return ['status' => 'pending'];
         }
         // A autorização é reavaliada na entrega: perfil ou bloco revogado depois da aprovação nega o envio.
-        $block = $this->policy->blocksFor((int) $row['profiles_id'])[$row['tag']] ?? null;
+        $block = $this->policy->blocksFor((int) $row['profiles_id'])[$row['blocks_id']] ?? null;
         if ($block === null || !$this->policy->userHasProfile((int) $row['users_id'], (int) $row['profiles_id'])) {
             throw new PairingException(403);
         }
@@ -111,7 +118,8 @@ final class PairingService
 
         return ['status' => 'ok', 'config' => [
             'server' => $this->inventoryUrl,
-            'tag' => $row['tag'],
+            // A etiqueta do agente é o id do bloco: renomear área ou bloco não muda a etiqueta.
+            'tag' => (string) $row['blocks_id'],
             'client_id' => $pair['client_id'],
             'client_secret' => $pair['client_secret'],
         ]];

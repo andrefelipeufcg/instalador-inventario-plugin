@@ -19,11 +19,9 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** Configuração: interruptor, blocos (etiqueta -> cliente OAuth) e perfis autorizados por bloco. */
+/** Configuração: interruptor, blocos (área e bloco -> cliente OAuth) e perfis autorizados por bloco. */
 final class AdminController extends AbstractController
 {
-    private const SLUG = '/^[A-Za-z0-9_-]{1,64}\z/';
-
     #[Route('/admin', name: 'admin', methods: ['GET'])]
     #[SecurityStrategy(Firewall::STRATEGY_CENTRAL_ACCESS)]
     public function show(Request $request): Response
@@ -40,7 +38,7 @@ final class AdminController extends AbstractController
         }
 
         $clients = (new OAuthClients())->eligible();
-        $permissions = $repository->permissionsByTag();
+        $permissions = $repository->permissionsByBlock();
         $currentClient = $editingBlock['oauthclients_identifier'] ?? '';
         $canCreateClient = \Session::haveRight(\OAuthClient::$rightname, CREATE);
 
@@ -51,10 +49,11 @@ final class AdminController extends AbstractController
             'limit_spec' => Limits::SPEC,
             'limit_labels' => Limits::LABELS,
             'blocks' => $repository->blocks(),
+            'areas' => $repository->areas(),
             'permissions' => $permissions,
             'profiles' => $repository->profiles(),
             'super_admins' => DbPolicy::superAdminProfiles(),
-            'selected_profiles' => array_column($editingBlock ? ($permissions[$editingBlock['tag']] ?? []) : [], 'profiles_id'),
+            'selected_profiles' => array_column($editingBlock ? ($permissions[$editingBlock['id']] ?? []) : [], 'profiles_id'),
             'clients' => $clients,
             'client_ips' => array_column($clients, 'allowed_ips', 'id'),
             'client_dropdown' => $this->clientDropdown(
@@ -63,6 +62,7 @@ final class AdminController extends AbstractController
                 $canCreateClient
             ),
             'editing_block' => $editingBlock,
+            'adding' => $editingBlock === null && $request->query->has('new'),
             'action_url' => Settings::webPath('/admin'),
             'approval_url' => Settings::webPath(ApprovalController::PATH),
             'back_url' => $CFG_GLPI['root_doc'] . '/front/central.php',
@@ -80,7 +80,6 @@ final class AdminController extends AbstractController
         }
         $repository = new AdminRepository();
         $input = $request->request;
-        $tag = (string) $input->get('tag');
         $action = (string) $input->get('action');
         $error = match ($action) {
             'save_settings' => $this->saveSettings($input->has('enabled'), trim((string) $input->get('server_url'))),
@@ -88,7 +87,7 @@ final class AdminController extends AbstractController
             'reset_limits' => $this->done(fn () => $this->applyLimits(Limits::defaults())),
             'save_block' => $this->saveBlock($repository, $input),
             'set_block_active' => $this->setBlockActive($repository, $input),
-            'delete_block' => $this->guardTag($repository, $tag) ?? $this->done(fn () => $repository->deleteBlock($tag)),
+            'delete_block' => $this->deleteBlock($repository, $input),
             default => 'Ação desconhecida.',
         };
         if ($error !== null) {
@@ -98,10 +97,19 @@ final class AdminController extends AbstractController
             \Session::addMessageAfterRedirect('Configuração salva.');
         }
 
-        $editId = $error !== null && $action === 'save_block' ? $this->blockId($input) : false;
-        $suffix = $editId !== false ? '?edit=' . $editId . '#block-form' : '';
+        // Volta à aba da ação; se o bloco não foi salvo, o formulário reabre.
+        $query = '';
+        if ($error !== null && $action === 'save_block') {
+            $editId = $this->blockId($input);
+            $query = $editId !== false ? '?edit=' . $editId : '?new=1';
+        }
+        $tab = match ($action) {
+            'save_settings' => 'geral',
+            'save_limits', 'reset_limits' => 'limites',
+            default => 'blocos',
+        };
 
-        return new RedirectResponse(Settings::webPath('/admin' . $suffix));
+        return new RedirectResponse(Settings::webPath('/admin' . $query . '#' . $tab));
     }
 
     private function saveSettings(bool $enabled, string $serverUrl): ?string
@@ -139,13 +147,11 @@ final class AdminController extends AbstractController
         if ($id === false) {
             return 'ID de bloco inválido.';
         }
-        $tag = (string) $input->get('tag');
-        $area = (string) $input->get('area');
+        $area = mb_substr(trim((string) $input->get('area')), 0, 255);
+        $label = mb_substr(trim((string) $input->get('label')), 0, 255);
         $clientId = (int) $input->get('oauthclients_id');
-        $label = trim((string) $input->get('label'));
-        $areaLabel = trim((string) $input->get('area_label'));
-        if (preg_match(self::SLUG, $tag) !== 1 || preg_match(self::SLUG, $area) !== 1 || $label === '' || $areaLabel === '') {
-            return 'Etiqueta e área aceitam letras, números, "-" e "_"; os rótulos são obrigatórios.';
+        if ($area === '' || $label === '') {
+            return 'Informe a área e o bloco.';
         }
         $client = array_key_first(array_filter((new OAuthClients())->eligible(), static fn ($c) => $c['id'] === $clientId));
         if ($client === null) {
@@ -164,7 +170,7 @@ final class AdminController extends AbstractController
             return 'Seu perfil não pode alterar as regras de entidade ou de localização.';
         }
 
-        return $repository->saveBlock($id, $tag, mb_substr($label, 0, 255), $area, mb_substr($areaLabel, 0, 255), (string) $client, $rules, $profiles);
+        return $repository->saveBlock($id, $area, $label, (string) $client, $rules, $profiles);
     }
 
     /** Item escolhido no dropdown do GLPI; null é "não definir" (-1 em entidades, onde 0 é a raiz; 0 nos demais). */
@@ -195,9 +201,15 @@ final class AdminController extends AbstractController
             ? null : 'Não foi possível alterar o estado do bloco.';
     }
 
-    private function guardTag(AdminRepository $repository, string $tag): ?string
+    private function deleteBlock(AdminRepository $repository, InputBag $input): ?string
     {
-        return $repository->blockExists($tag) ? null : 'Bloco inexistente.';
+        $id = $this->blockId($input);
+        if ($id === false || $repository->findBlock($id) === null) {
+            return 'Bloco inexistente.';
+        }
+        $repository->deleteBlock($id);
+
+        return null;
     }
 
     /**
@@ -222,10 +234,11 @@ final class AdminController extends AbstractController
         if (!$canCreate || $end === false) {
             return $html;
         }
-        // Mesmo "+" que o GLPI gera para CommonDropdown: o formulário nativo do cliente OAuth num modal.
-        $plus = '<div class="btn btn-outline-secondary" title="' . __s('Add') . '" data-bs-toggle="modal" data-bs-target="#add_dropdown_oauthclients_id1">'
-            . \Ajax::createIframeModalWindow('add_dropdown_oauthclients_id1', \OAuthClient::getFormURL(), ['display' => false])
-            . '<span data-bs-toggle="tooltip"><i class="ti ti-plus"></i><span class="sr-only">' . __s('Add') . '</span></span></div>';
+        // Mesmo "+" que o GLPI 12 gera para CommonDropdown: o formulário nativo do cliente OAuth num modal.
+        $label = htmlspecialchars(sprintf(__('Add a new %s'), \OAuthClient::getTypeName(1)), ENT_QUOTES);
+        $plus = \Ajax::createIframeModalWindow('add_dropdown_oauthclients_id1', \OAuthClient::getFormURL(), ['display' => false])
+            . '<button type="button" class="btn btn-outline-secondary" title="' . $label . '" data-bs-toggle="modal" data-bs-target="#add_dropdown_oauthclients_id1">'
+            . '<i class="ti ti-plus" aria-hidden="true"></i><span class="visually-hidden">' . $label . '</span></button>';
 
         // O GLPI calcula a largura para 1 ícone ("i") e a grava escapada no JS do select2.
         $from = '(1 * 0.9em) + (18px * 1)';

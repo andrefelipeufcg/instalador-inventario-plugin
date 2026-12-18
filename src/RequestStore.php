@@ -22,9 +22,12 @@ interface RequestStore
     public function findPendingByCode(string $code, int $now): ?array;
 
     /** Aprova de forma atômica; false se a solicitação não existe, expirou ou já foi aprovada. */
-    public function aprove(string $code, string $tag, int $usersId, int $profilesId, int $now): bool;
+    public function aprove(string $code, int $blocksId, int $usersId, int $profilesId, int $now): bool;
 
-    /** @return array{tag:?string, users_id:?int, profiles_id:?int}|null */
+    /** Remove a solicitação ainda não aprovada; true se ela existia. */
+    public function deletePending(string $code): bool;
+
+    /** @return array{blocks_id:?int, users_id:?int, profiles_id:?int}|null */
     public function findByDevice(string $deviceHash, int $now): ?array;
 
     /** Remove a solicitação aprovada; true somente para quem de fato a removeu (garante uso único). */

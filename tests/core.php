@@ -54,13 +54,13 @@ final class MemoryStore implements RequestStore
     public function insert(string $deviceHash, string $code, string $machine, string $ip, string $origin, int $created, int $expires): void
     {
         $this->insertedUnlocked = $this->insertedUnlocked || !$this->locked;
-        $this->rows[$deviceHash] = compact('code', 'machine', 'ip', 'origin', 'expires') + ['tag' => null, 'users_id' => null, 'profiles_id' => null];
+        $this->rows[$deviceHash] = compact('code', 'machine', 'ip', 'origin', 'expires') + ['blocks_id' => null, 'users_id' => null, 'profiles_id' => null];
     }
 
     public function isExpired(string $code, int $now): bool
     {
         foreach ($this->rows as $r) {
-            if ($r['code'] === $code && $r['tag'] === null && $r['expires'] <= $now) {
+            if ($r['code'] === $code && $r['blocks_id'] === null && $r['expires'] <= $now) {
                 return true;
             }
         }
@@ -70,20 +70,31 @@ final class MemoryStore implements RequestStore
     public function findPendingByCode(string $code, int $now): ?array
     {
         foreach ($this->rows as $r) {
-            if ($r['code'] === $code && $r['tag'] === null && $r['expires'] > $now) {
+            if ($r['code'] === $code && $r['blocks_id'] === null && $r['expires'] > $now) {
                 return ['code' => $r['code'], 'machine' => $r['machine'], 'ip' => $r['ip']];
             }
         }
         return null;
     }
 
-    public function aprove(string $code, string $tag, int $usersId, int $profilesId, int $now): bool
+    public function aprove(string $code, int $blocksId, int $usersId, int $profilesId, int $now): bool
     {
         foreach ($this->rows as $h => $r) {
-            if ($r['code'] === $code && $r['tag'] === null && $r['expires'] > $now) {
-                $this->rows[$h]['tag'] = $tag;
+            if ($r['code'] === $code && $r['blocks_id'] === null && $r['expires'] > $now) {
+                $this->rows[$h]['blocks_id'] = $blocksId;
                 $this->rows[$h]['users_id'] = $usersId;
                 $this->rows[$h]['profiles_id'] = $profilesId;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public function deletePending(string $code): bool
+    {
+        foreach ($this->rows as $h => $r) {
+            if ($r['code'] === $code && $r['blocks_id'] === null) {
+                unset($this->rows[$h]);
                 return true;
             }
         }
@@ -93,12 +104,12 @@ final class MemoryStore implements RequestStore
     public function findByDevice(string $deviceHash, int $now): ?array
     {
         $r = $this->rows[$deviceHash] ?? null;
-        return $r !== null && $r['expires'] > $now ? ['tag' => $r['tag'], 'users_id' => $r['users_id'], 'profiles_id' => $r['profiles_id']] : null;
+        return $r !== null && $r['expires'] > $now ? ['blocks_id' => $r['blocks_id'], 'users_id' => $r['users_id'], 'profiles_id' => $r['profiles_id']] : null;
     }
 
     public function consume(string $deviceHash): bool
     {
-        if (!isset($this->rows[$deviceHash]) || $this->rows[$deviceHash]['tag'] === null) {
+        if (!isset($this->rows[$deviceHash]) || $this->rows[$deviceHash]['blocks_id'] === null) {
             return false;
         }
         unset($this->rows[$deviceHash]);
@@ -108,7 +119,7 @@ final class MemoryStore implements RequestStore
 
 final class Policy implements AuthorizationPolicy
 {
-    /** @var array<int, array<string, array<string,string>>> */
+    /** @var array<int, array<int, array<string,string>>> */
     public array $byProfile = [];
 
     public function blocksFor(int $profilesId): array
@@ -132,6 +143,14 @@ final class Credentials implements CredentialProvider
     public function find(string $clientIdentifier): ?array
     {
         return $clientIdentifier === 'client-aa' ? $this->pair : null;
+    }
+
+    /** Lista de IPs permitidos do cliente; vazia = sem restrição (a comparação real é a do GLPI). */
+    public array $allowed = [];
+
+    public function allowsIp(string $clientIdentifier, string $ip): bool
+    {
+        return $this->allowed === [] || in_array($ip, $this->allowed, true);
     }
 }
 
@@ -170,7 +189,7 @@ function fixture(array $limits = []): array
 {
     $store = new MemoryStore();
     $policy = new Policy();
-    $policy->byProfile[7] = ['STI-AA' => ['label' => 'Bloco AA', 'area' => 'STI', 'area_label' => 'STI', 'client' => 'client-aa']];
+    $policy->byProfile[7] = [12 => ['label' => 'Bloco AA', 'area' => 'STI', 'client' => 'client-aa']];
     $credentials = new Credentials();
     return [new PairingService($store, $policy, $credentials, 'https://glpi.test/front/inventory.php', $limits + Limits::from([])), $store, $policy, $credentials];
 }
@@ -187,33 +206,33 @@ check('claim sem aprovação -> pendente', $svc->claim($made['device'], $now)['s
 check('chave malformada -> 401', status(fn () => $svc->claim('curta', $now)) === 401);
 check('chave desconhecida -> 410', status(fn () => $svc->claim(str_repeat('a', 43), $now)) === 410);
 
-check('perfil sem permissão não aprova -> 403', status(fn () => $svc->aprove($made['code'], 'STI-AA', 1, 9, $now)) === 403);
-check('bloco inexistente -> 403', status(fn () => $svc->aprove($made['code'], 'XX', 1, 7, $now)) === 403);
+check('perfil sem permissão não aprova -> 403', status(fn () => $svc->aprove($made['code'], 12, 1, 9, $now)) === 403);
+check('bloco inexistente -> 403', status(fn () => $svc->aprove($made['code'], 99, 1, 7, $now)) === 403);
 check('revisão acha a solicitação por código com hífen', $svc->review($made['code'], $now)['machine'] === 'PC-1');
-check('aprovação válida', status(fn () => $svc->aprove($made['code'], 'STI-AA', 1, 7, $now)) === 0);
-check('aprovar de novo -> 409', status(fn () => $svc->aprove($made['code'], 'STI-AA', 1, 7, $now)) === 409);
+check('aprovação válida', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 0);
+check('aprovar de novo -> 409', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 409);
 $claimed = $svc->claim($made['device'], $now);
-check('entrega a configuração do bloco', $claimed['status'] === 'ok' && $claimed['config']['client_secret'] === 'sec' && $claimed['config']['tag'] === 'STI-AA');
+check('entrega a configuração do bloco', $claimed['status'] === 'ok' && $claimed['config']['client_secret'] === 'sec' && $claimed['config']['tag'] === '12');
 check('uso único: segunda entrega -> 410', status(fn () => $svc->claim($made['device'], $now)) === 410);
 
 [$svc, $store, $policy, $credentials] = fixture();
 $made = $svc->create('PC-2', '10.0.0.2', $now);
-$svc->aprove($made['code'], 'STI-AA', 1, 7, $now);
+$svc->aprove($made['code'], 12, 1, 7, $now);
 check('solicitação expirada -> 410', status(fn () => $svc->claim($made['device'], $now + 601)) === 410);
 check('expirada não aparece na revisão', $svc->review($made['code'], $now + 601) === null);
 
 [$svc] = fixture();
 $made = $svc->create('PC-2', '10.0.0.2', $now);
-check('aprovar expirada -> 410', status(fn () => $svc->aprove($made['code'], 'STI-AA', 1, 7, $now + 601)) === 410);
+check('aprovar expirada -> 410', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now + 601)) === 410);
 check('motivo da recusa é a expiração', $svc->isExpired($made['code'], $now + 601) && !$svc->isExpired($made['code'], $now));
 
 [$svc, $store, $policy, $credentials] = fixture();
 $made = $svc->create('PC-3', '10.0.0.3', $now);
-$svc->aprove($made['code'], 'STI-AA', 1, 7, $now);
+$svc->aprove($made['code'], 12, 1, 7, $now);
 $policy->byProfile[7] = [];
 check('permissão revogada depois da aprovação -> 403', status(fn () => $svc->claim($made['device'], $now)) === 403);
 check('403 não consome a solicitação', count($store->rows) === 1);
-$policy->byProfile[7] = ['STI-AA' => ['label' => 'x', 'area' => 'STI', 'area_label' => 'STI', 'client' => 'client-aa']];
+$policy->byProfile[7] = [12 => ['label' => 'x', 'area' => 'STI', 'client' => 'client-aa']];
 $credentials->pair = null;
 check('credencial indisponível -> 503', status(fn () => $svc->claim($made['device'], $now)) === 503);
 check('503 não consome a solicitação', count($store->rows) === 1);
@@ -222,11 +241,22 @@ check('recupera depois que a credencial volta', $svc->claim($made['device'], $no
 
 [$svc, $store, $policy] = fixture();
 $made = $svc->create('PC-4', '10.0.0.4', $now);
-$svc->aprove($made['code'], 'STI-AA', 5, 7, $now);
+$svc->aprove($made['code'], 12, 5, 7, $now);
 $policy->withoutProfile[] = '5|7';
 check('quem aprovou perdeu o perfil antes da entrega -> 403', status(fn () => $svc->claim($made['device'], $now)) === 403);
 $policy->withoutProfile = [];
 check('entrega volta a valer com o perfil restabelecido', $svc->claim($made['device'], $now)['status'] === 'ok');
+
+[$svc, $store, $policy, $credentials] = fixture();
+$made = $svc->create('PC-IP', '10.9.9.9', $now);
+$credentials->allowed = ['10.0.0.5'];
+check('IP fora dos permitidos do cliente -> 422', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 422);
+check('a solicitação recusada por IP é excluída', $store->rows === [] && $svc->review($made['code'], $now) === null);
+check('o instalador recebe 410 e para', status(fn () => $svc->claim($made['device'], $now)) === 410);
+$made = $svc->create('PC-IP2', '10.0.0.5', $now);
+check('IP permitido aprova normalmente', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 0);
+$made = $svc->create('PC-IP3', '10.9.9.9', $now);
+check('sem permissão no bloco -> 403 antes de olhar o IP', status(fn () => $svc->aprove($made['code'], 12, 1, 9, $now)) === 403 && count($store->rows) === 2);
 
 function reason(callable $fn): string
 {
@@ -254,7 +284,7 @@ check('200 computadores atrás do mesmo IP são aceitos', $ok === 200);
 check('201º da mesma origem -> origin_queue_full', reason(fn () => $svc->create('LAB-200', '203.0.113.7', $now)) === 'origin_queue_full');
 check('outra origem continua aceita', status(fn () => $svc->create('PC-X', '198.51.100.1', $now)) === 0);
 check('inclusões acontecem dentro da seção exclusiva', !$store->insertedUnlocked);
-check('aprovação não depende do limite da origem', status(fn () => $svc->aprove(reset($store->rows)['code'], 'STI-AA', 1, 7, $now)) === 0);
+check('aprovação não depende do limite da origem', status(fn () => $svc->aprove(reset($store->rows)['code'], 12, 1, 7, $now)) === 0);
 
 [$svc] = fixture(['max_pending_per_origin' => 1]);
 $svc->create('PC-A', '2001:db8:1:2::1', $now);

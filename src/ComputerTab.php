@@ -5,7 +5,7 @@ namespace GlpiPlugin\Instaladorinventarioplugin;
 use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Instaladorinventarioplugin\Db\DbPolicy;
 
-/** Aba do computador: bloco do instalador ligado à etiqueta que o agente enviou. */
+/** Aba do computador: bloco do instalador ligado à etiqueta que o agente enviou (o id do bloco ou a etiqueta anterior à 1.2.0). */
 final class ComputerTab extends \CommonGLPI
 {
     public function getTabNameForItem(\CommonGLPI $item, $withtemplate = 0)
@@ -50,6 +50,9 @@ final class ComputerTab extends \CommonGLPI
             return null;
         }
 
-        return $DB->request(['FROM' => DbPolicy::BLOCKS, 'WHERE' => ['tag' => $agent['tag']]])->current() ?: null;
+        $tag = (string) $agent['tag'];
+        $match = ['legacy_tag' => $tag] + (ctype_digit($tag) ? ['id' => (int) $tag] : []);
+
+        return $DB->request(['FROM' => DbPolicy::BLOCKS, 'WHERE' => ['OR' => $match], 'LIMIT' => 1])->current() ?: null;
     }
 }

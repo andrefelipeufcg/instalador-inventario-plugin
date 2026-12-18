@@ -23,6 +23,19 @@ final class OAuthClients implements CredentialProvider
         return $secret === '' ? null : ['client_id' => $row['identifier'], 'client_secret' => $secret];
     }
 
+    public function allowsIp(string $clientIdentifier, string $ip): bool
+    {
+        global $DB;
+        $row = $DB->request(['SELECT' => ['allowed_ips'], 'FROM' => 'glpi_oauthclients', 'WHERE' => ['identifier' => $clientIdentifier]])->current();
+        if ($row === null) {
+            return false;
+        }
+        $allowed = trim((string) $row['allowed_ips']);
+
+        // Mesma regra do GLPI: lista separada por vírgulas, com IPs ou faixas CIDR.
+        return $allowed === '' || \Symfony\Component\HttpFoundation\IpUtils::checkIp($ip, array_map('trim', explode(',', $allowed)));
+    }
+
     /**
      * Clientes elegíveis para o administrador escolher. Nunca inclui o secret.
      *

@@ -1,9 +1,8 @@
 <div class="card card-body">
     <table class="table table-sm mb-0">
         <tbody>
-            <tr><th scope="row">Etiqueta do agente</th><td>{{ block.tag }}</td></tr>
-            <tr><th scope="row">Área (chave)</th><td>{{ block.area }}</td></tr>
-            <tr><th scope="row">Rótulo da área</th><td>{{ block.area_label }}</td></tr>
+            <tr><th scope="row">Tag de inventário (ID)</th><td>{{ block.id }}</td></tr>
+            <tr><th scope="row">Área</th><td>{{ block.area }}</td></tr>
             <tr><th scope="row">Bloco</th><td>{{ block.label }}{{ block.is_active ? '' : ' (desativado)' }}</td></tr>
             <tr><th scope="row">Cliente OAuth</th><td>{{ client_name ?? '(cliente inexistente)' }}</td></tr>
             {% if client_name is not null %}<tr><th scope="row">IPs permitidos</th><td>{{ client_ips ?: 'Sem restrição' }}</td></tr>{% endif %}

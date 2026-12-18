@@ -53,7 +53,7 @@ final class DbRequestStore implements RequestStore
 
         return count($DB->request([
             'FROM' => self::TABLE,
-            'WHERE' => ['code' => $code, 'tag' => null, 'expires' => ['<=', $now]],
+            'WHERE' => ['code' => $code, 'blocks_id' => null, 'expires' => ['<=', $now]],
         ])) === 1;
     }
 
@@ -62,7 +62,7 @@ final class DbRequestStore implements RequestStore
         global $DB;
         $row = $DB->request([
             'FROM' => self::TABLE,
-            'WHERE' => ['code' => $code, 'tag' => null, 'expires' => ['>', $now]],
+            'WHERE' => ['code' => $code, 'blocks_id' => null, 'expires' => ['>', $now]],
         ])->current();
         if (!$row) {
             return null;
@@ -80,7 +80,7 @@ final class DbRequestStore implements RequestStore
         foreach ($DB->request([
             'SELECT' => ['machine', 'code', 'ip', 'created', 'expires'],
             'FROM' => self::TABLE,
-            'WHERE' => ['tag' => null, 'expires' => ['>', $now]],
+            'WHERE' => ['blocks_id' => null, 'expires' => ['>', $now]],
             'ORDER' => ['id DESC'],
         ]) as $row) {
             $code = $row['code'];
@@ -104,18 +104,18 @@ final class DbRequestStore implements RequestStore
     public function deletePending(string $code): bool
     {
         global $DB;
-        $DB->delete(self::TABLE, ['code' => $code, 'tag' => null]);
+        $DB->delete(self::TABLE, ['code' => $code, 'blocks_id' => null]);
 
         return $DB->affectedRows() === 1;
     }
 
-    public function aprove(string $code, string $tag, int $usersId, int $profilesId, int $now): bool
+    public function aprove(string $code, int $blocksId, int $usersId, int $profilesId, int $now): bool
     {
         global $DB;
         $DB->update(
             self::TABLE,
-            ['tag' => $tag, 'users_id' => $usersId, 'profiles_id' => $profilesId],
-            ['code' => $code, 'tag' => null, 'expires' => ['>', $now]],
+            ['blocks_id' => $blocksId, 'users_id' => $usersId, 'profiles_id' => $profilesId],
+            ['code' => $code, 'blocks_id' => null, 'expires' => ['>', $now]],
         );
 
         return $DB->affectedRows() === 1;
@@ -132,14 +132,14 @@ final class DbRequestStore implements RequestStore
             return null;
         }
 
-        return ['tag' => $row['tag'], 'users_id' => $row['users_id'] === null ? null : (int) $row['users_id'],
+        return ['blocks_id' => $row['blocks_id'] === null ? null : (int) $row['blocks_id'], 'users_id' => $row['users_id'] === null ? null : (int) $row['users_id'],
             'profiles_id' => $row['profiles_id'] === null ? null : (int) $row['profiles_id']];
     }
 
     public function consume(string $deviceHash): bool
     {
         global $DB;
-        $DB->delete(self::TABLE, ['device_hash' => $deviceHash, 'NOT' => ['tag' => null]]);
+        $DB->delete(self::TABLE, ['device_hash' => $deviceHash, 'NOT' => ['blocks_id' => null]]);
 
         return $DB->affectedRows() === 1;
     }

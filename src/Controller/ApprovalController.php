@@ -65,20 +65,29 @@ final class ApprovalController extends AbstractController
             return $this->page($choices, '', null, '', $message);
         }
         $message = null;
-        $tag = (string) $request->request->get('destination');
+        $blockId = (int) $request->request->get('destination');
         $code = (string) $request->request->get('codigo');
         $reviewed = Services::pairing()->review($code, time());
         try {
-            Services::pairing()->aprove($code, $tag, $this->userId(), $this->profileId(), time());
-            Audit::log('aprove', ['user' => $this->userId(), 'profile' => $this->profileId(), 'tag' => $tag,
+            Services::pairing()->aprove($code, $blockId, $this->userId(), $this->profileId(), time());
+            Audit::log('aprove', ['user' => $this->userId(), 'profile' => $this->profileId(), 'block' => $blockId,
                 'machine' => $reviewed['machine'] ?? '', 'ip' => $reviewed['ip'] ?? '']);
         } catch (PairingException $e) {
+            $block = $choices[$blockId] ?? null;
             $message = match ($e->status) {
                 409 => 'Código inválido, aprovado ou expirado.',
                 410 => $this->unavailable($code),
+                422 => sprintf(
+                    'O IP %s deste computador não está entre os IPs permitidos do cliente OAuth de %s / %s, então o GLPI recusaria o inventário. '
+                    . 'A solicitação foi excluída e a instalação foi interrompida. Confira a área e o bloco, ou peça a um administrador para incluir o IP no cliente OAuth, e inicie a instalação de novo.',
+                    $reviewed['ip'] ?? '',
+                    $block['area'] ?? '',
+                    $block['label'] ?? ''
+                ),
                 default => 'Seu perfil não pode autorizar este bloco.',
             };
-            Audit::log('approval_refused', ['user' => $this->userId(), 'tag' => $tag, 'status' => $e->status]);
+            Audit::log('approval_refused', ['user' => $this->userId(), 'block' => $blockId, 'status' => $e->status,
+                'machine' => $reviewed['machine'] ?? '', 'ip' => $reviewed['ip'] ?? '']);
         }
 
         return $this->page($choices, '', null, '', $message, authorizationRegistered: $message === null);
@@ -91,16 +100,13 @@ final class ApprovalController extends AbstractController
             : 'Código inválido, aprovado ou expirado.';
     }
 
-    /** @param array<string, array<string,string>> $choices */
+    /** @param array<int, array<string,string>> $choices */
     private function page(array $choices, string $code, ?array $pending, string $area, ?string $message, bool $authorizationRegistered = false): Response
     {
         global $CFG_GLPI;
 
-        $areas = [];
-        foreach ($choices as $block) {
-            $areas[$block['area']] = $block['area_label'];
-        }
-        $area = isset($areas[$area]) ? $area : null;
+        $areas = array_values(array_unique(array_column($choices, 'area')));
+        $area = in_array($area, $areas, true) ? $area : null;
         $leaves = array_filter($choices, static fn (array $b): bool => $b['area'] === $area);
         $canConfigure = \Session::haveRight('config', UPDATE);
         $showQueue = $choices !== [] && $pending === null && !$authorizationRegistered;

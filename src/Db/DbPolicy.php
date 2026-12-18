@@ -14,30 +14,40 @@ final class DbPolicy implements AuthorizationPolicy
         global $DB;
         $where = ['is_active' => 1];
         if (!in_array($profilesId, self::superAdminProfiles(), true)) {
-            $tags = [];
+            $ids = [];
             foreach ($DB->request(['FROM' => self::PERMISSIONS, 'WHERE' => ['profiles_id' => $profilesId]]) as $row) {
-                $tags[] = $row['tag'];
+                $ids[] = (int) $row['blocks_id'];
             }
-            if ($tags === []) {
+            if ($ids === []) {
                 return [];
             }
-            $where['tag'] = $tags;
+            $where['id'] = $ids;
         }
         $blocks = [];
         foreach ($DB->request([
             'FROM' => self::BLOCKS,
             'WHERE' => $where,
-            'ORDER' => ['area', 'tag'],
+            'ORDER' => ['area', 'label'],
         ]) as $row) {
-            $blocks[$row['tag']] = [
+            $blocks[(int) $row['id']] = [
                 'label' => $row['label'],
                 'area' => $row['area'],
-                'area_label' => $row['area_label'],
                 'client' => $row['oauthclients_identifier'],
             ];
         }
 
         return $blocks;
+    }
+
+    /**
+     * Etiquetas que o agente envia para o bloco: o id e, em blocos criados antes da 1.2.0, a etiqueta
+     * digitada na época (computadores instalados antes continuam com ela até serem reinstalados).
+     *
+     * @return list<string>
+     */
+    public static function agentTags(array $block): array
+    {
+        return array_values(array_filter([(string) $block['id'], (string) ($block['legacy_tag'] ?? '')], 'strlen'));
     }
 
     /**
