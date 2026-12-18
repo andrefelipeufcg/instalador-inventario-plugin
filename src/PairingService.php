@@ -76,6 +76,10 @@ final class PairingService
         if ($block === null) {
             throw new PairingException(403);
         }
+        // Sem cliente OAuth utilizável a entrega falharia; a solicitação continua para outro bloco ou depois do ajuste.
+        if ($this->credentials->find($block['client']) === null) {
+            throw new PairingException(503, 'client_unavailable');
+        }
         // O GLPI recusaria o inventário deste IP com o cliente do bloco: a instalação não segue.
         $pending = $this->store->findPendingByCode($code, $now);
         if ($pending !== null && !$this->credentials->allowsIp($block['client'], $pending['ip'])) {

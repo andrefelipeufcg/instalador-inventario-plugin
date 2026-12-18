@@ -256,6 +256,10 @@ check('o instalador recebe 410 e para', status(fn () => $svc->claim($made['devic
 $made = $svc->create('PC-IP2', '10.0.0.5', $now);
 check('IP permitido aprova normalmente', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 0);
 $made = $svc->create('PC-IP3', '10.9.9.9', $now);
+$credentials->pair = null;
+check('cliente OAuth do bloco indisponível -> 503 antes de olhar o IP', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 503);
+check('com cliente indisponível a solicitação continua pendente', $svc->review($made['code'], $now) !== null);
+$credentials->pair = ['client_id' => 'cid', 'client_secret' => 'sec'];
 check('sem permissão no bloco -> 403 antes de olhar o IP', status(fn () => $svc->aprove($made['code'], 12, 1, 9, $now)) === 403 && count($store->rows) === 2);
 
 function reason(callable $fn): string

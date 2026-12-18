@@ -84,6 +84,12 @@ final class ApprovalController extends AbstractController
                     $block['area'] ?? '',
                     $block['label'] ?? ''
                 ),
+                503 => sprintf(
+                    'O cliente OAuth de %s / %s está inexistente, inativo ou sem o grant "Client credentials", então o computador não receberia as credenciais. '
+                    . 'A solicitação continua pendente: escolha outro bloco ou peça a um administrador para corrigir o cliente OAuth do bloco.',
+                    $block['area'] ?? '',
+                    $block['label'] ?? ''
+                ),
                 default => 'Seu perfil não pode autorizar este bloco.',
             };
             Audit::log('approval_refused', ['user' => $this->userId(), 'block' => $blockId, 'status' => $e->status,
