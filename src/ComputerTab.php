@@ -1,0 +1,55 @@
+<?php
+
+namespace GlpiPlugin\Instaladorinventarioplugin;
+
+use Glpi\Application\View\TemplateRenderer;
+use GlpiPlugin\Instaladorinventarioplugin\Db\DbPolicy;
+
+/** Aba do computador: bloco do instalador ligado à etiqueta que o agente enviou. */
+final class ComputerTab extends \CommonGLPI
+{
+    public function getTabNameForItem(\CommonGLPI $item, $withtemplate = 0)
+    {
+        return $item instanceof \Computer && self::blockFor($item) !== null ? self::createTabEntry('Instalador do inventário', 0, null, 'ti ti-device-desktop') : '';
+    }
+
+    public static function displayTabContentForItem(\CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
+    {
+        global $DB;
+        $block = $item instanceof \Computer ? self::blockFor($item) : null;
+        if ($block === null) {
+            return false;
+        }
+        // Só o nome: o secret nunca sai do banco por aqui.
+        $client = $DB->request([
+            'SELECT' => ['name', 'allowed_ips'],
+            'FROM' => 'glpi_oauthclients',
+            'WHERE' => ['identifier' => $block['oauthclients_identifier']],
+        ])->current();
+        TemplateRenderer::getInstance()->display('@instaladorinventarioplugin/computer_tab.html.twig', [
+            'block' => $block,
+            'client_name' => $client['name'] ?? null,
+            'client_ips' => $client['allowed_ips'] ?? null,
+        ]);
+
+        return true;
+    }
+
+    /** Bloco cuja etiqueta é a do agente mais recente do computador. */
+    private static function blockFor(\Computer $computer): ?array
+    {
+        global $DB;
+        $agent = $DB->request([
+            'SELECT' => ['tag'],
+            'FROM' => 'glpi_agents',
+            'WHERE' => ['itemtype' => \Computer::class, 'items_id' => $computer->getID()],
+            'ORDER' => 'last_contact DESC',
+            'LIMIT' => 1,
+        ])->current();
+        if (empty($agent['tag'])) {
+            return null;
+        }
+
+        return $DB->request(['FROM' => DbPolicy::BLOCKS, 'WHERE' => ['tag' => $agent['tag']]])->current() ?: null;
+    }
+}
