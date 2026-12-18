@@ -94,7 +94,7 @@ final class PairingService
     /**
      * @return array{status:'pending'}|array{status:'ok', config:array<string,string>}
      */
-    public function claim(string $device, int $now): array
+    public function claim(string $device, int $now, string $ip = ''): array
     {
         if (preg_match('/^[A-Za-z0-9_-]{43}\z/', $device) !== 1) {
             throw new PairingException(401);
@@ -105,6 +105,10 @@ final class PairingService
             throw new PairingException(410);
         }
         if ($row['blocks_id'] === null) {
+            // O IP pode mudar enquanto o código aguarda aprovação (por exemplo, ao desligar uma VPN).
+            if ($ip !== '') {
+                $this->store->updatePendingIp($hash, $ip);
+            }
             return ['status' => 'pending'];
         }
         // A autorização é reavaliada na entrega: perfil ou bloco revogado depois da aprovação nega o envio.

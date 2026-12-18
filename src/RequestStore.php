@@ -27,6 +27,9 @@ interface RequestStore
     /** Remove a solicitação ainda não aprovada; true se ela existia. */
     public function deletePending(string $code): bool;
 
+    /** Grava o IP atual da solicitação ainda não aprovada: a aprovação confere o IP de onde o instalador consulta agora. */
+    public function updatePendingIp(string $deviceHash, string $ip): void;
+
     /** @return array{blocks_id:?int, users_id:?int, profiles_id:?int}|null */
     public function findByDevice(string $deviceHash, int $now): ?array;
 

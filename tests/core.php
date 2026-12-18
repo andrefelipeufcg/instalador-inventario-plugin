@@ -101,6 +101,13 @@ final class MemoryStore implements RequestStore
         return false;
     }
 
+    public function updatePendingIp(string $deviceHash, string $ip): void
+    {
+        if (isset($this->rows[$deviceHash]) && $this->rows[$deviceHash]['blocks_id'] === null) {
+            $this->rows[$deviceHash]['ip'] = $ip;
+        }
+    }
+
     public function findByDevice(string $deviceHash, int $now): ?array
     {
         $r = $this->rows[$deviceHash] ?? null;
@@ -253,6 +260,10 @@ $credentials->allowed = ['10.0.0.5'];
 check('IP fora dos permitidos do cliente -> 422', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 422);
 check('a solicitação recusada por IP é excluída', $store->rows === [] && $svc->review($made['code'], $now) === null);
 check('o instalador recebe 410 e para', status(fn () => $svc->claim($made['device'], $now)) === 410);
+$made = $svc->create('PC-VPN', '10.9.9.9', $now);
+$svc->claim($made['device'], $now, '10.0.0.5');
+check('a consulta pendente atualiza o IP da solicitação', $svc->review($made['code'], $now)['ip'] === '10.0.0.5');
+check('IP atualizado (VPN desligada) aprova', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 0);
 $made = $svc->create('PC-IP2', '10.0.0.5', $now);
 check('IP permitido aprova normalmente', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 0);
 $made = $svc->create('PC-IP3', '10.9.9.9', $now);
@@ -260,7 +271,7 @@ $credentials->pair = null;
 check('cliente OAuth do bloco indisponível -> 503 antes de olhar o IP', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 503);
 check('com cliente indisponível a solicitação continua pendente', $svc->review($made['code'], $now) !== null);
 $credentials->pair = ['client_id' => 'cid', 'client_secret' => 'sec'];
-check('sem permissão no bloco -> 403 antes de olhar o IP', status(fn () => $svc->aprove($made['code'], 12, 1, 9, $now)) === 403 && count($store->rows) === 2);
+check('sem permissão no bloco -> 403 antes de olhar o IP', status(fn () => $svc->aprove($made['code'], 12, 1, 9, $now)) === 403 && count($store->rows) === 3);
 
 function reason(callable $fn): string
 {

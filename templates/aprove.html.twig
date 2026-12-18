@@ -4,12 +4,16 @@
 
 {% block content_body %}
     <h1 class="display-6 fw-bold mb-3">Autorizar instalação do agente de inventário</h1>
-    {% if message %}
+    {% if refused %}
+        <div class="alert alert-important alert-danger" role="alert">{{ message }}</div>
+    {% elseif message %}
         <div class="alert alert-info" role="status">{{ message }}</div>
     {% endif %}
 
     {% if authorization_registered %}
-        <div class="alert alert-info" role="status">Autorização registrada. Volte à instalação.</div>
+        <div class="alert alert-important alert-success" role="status">Autorização registrada. Volte à instalação.</div>
+    {% elseif refused %}
+        {# Recusa definitiva: como no sucesso, só o resultado e o Voltar. #}
     {% elseif not choices %}
         <p>O perfil ativo não tem blocos autorizados. Peça a um administrador para liberar os blocos em Configurar &gt; Plugins &gt; Instalador de inventário.</p>
     {% elseif pending %}

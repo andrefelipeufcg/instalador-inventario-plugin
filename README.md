@@ -83,7 +83,7 @@ O computador cujo agente envia a etiqueta de um bloco ganha a aba **Instalador d
 
 O atalho de aprovação aparece na interface central quando o perfil ativo tem pelo menos um bloco ativo liberado. Não dá acesso à administração do plugin. Esses perfis também veem a lista de instalações pendentes e podem excluir solicitações. A lista mostra todas as pendentes, porque o bloco só é escolhido na aprovação; ao aprovar, o técnico só escolhe entre os blocos liberados para o perfil dele.
 
-Se o IP do computador, registrado quando o instalador abriu a solicitação, não estiver entre os IPs permitidos do cliente OAuth do bloco escolhido, a aprovação é recusada: o técnico vê o motivo, a solicitação é excluída e o instalador para. O GLPI recusaria o inventário desse computador de qualquer forma. Se o cliente OAuth do bloco estiver inexistente, inativo ou sem o grant "Client credentials", a aprovação também é recusada, mas a solicitação continua pendente para outro bloco ou para depois do ajuste.
+Se o IP do computador não estiver entre os IPs permitidos do cliente OAuth do bloco escolhido, a aprovação é recusada: o técnico vê o motivo, a solicitação é excluída e o instalador para. O GLPI recusaria o inventário desse computador de qualquer forma. O IP conferido é o da consulta mais recente do instalador, feita a cada poucos segundos: quem desligar a VPN com o código na tela não precisa gerar outro. Se o cliente OAuth do bloco estiver inexistente, inativo ou sem o grant "Client credentials", a aprovação também é recusada, mas a solicitação continua pendente para outro bloco ou para depois do ajuste.
 
 ## Empacotamento e releases
 
