@@ -4,8 +4,8 @@
 
 {% block content_body %}
     {% import 'components/form/basic_inputs_macros.html.twig' as inputs %}
-    <h1 class="display-6 fw-bold mb-3">Instalador de inventário</h1>
-    <div class="text-center mb-3">
+    <div class="d-flex flex-wrap align-items-center column-gap-3 row-gap-2 mb-3">
+        <h1 class="display-6 fw-bold mb-0">Instalador de inventário</h1>
         <a href="{{ approval_url }}" class="btn btn-primary">Acessar tela de aprovação</a>
     </div>
     {% set tabs = {geral: ['Geral', 'ti ti-settings'], limites: ['Limites', 'ti ti-gauge'], blocos: ['Blocos e áreas', 'ti ti-building'], todos: ['Todos', 'ti ti-layout-list']} %}
