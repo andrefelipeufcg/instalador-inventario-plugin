@@ -35,7 +35,7 @@
             </form>
         {% else %}
             <p>Área responsável: <strong>{{ area }}</strong></p>
-            <form method="post" action="{{ action_url }}" class="card card-body">
+            <form method="post" action="{{ action_url }}" class="card card-body" data-submit-once>
                 <input type="hidden" name="csrf" value="{{ csrf }}">
                 {% if glpi_csrf %}<input type="hidden" name="_glpi_csrf_token" value="{{ glpi_csrf }}">{% endif %}
                 <input type="hidden" name="codigo" value="{{ pending.code }}">
