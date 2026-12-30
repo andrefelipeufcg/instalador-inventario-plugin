@@ -7,7 +7,7 @@ interface RequestStore
     /** Executa $operation sem concorrência com outra chamada deste método. */
     public function exclusively(callable $operation): mixed;
 
-    /** Remove as solicitações que expiraram até $before. */
+    /** Remove as solicitações que expiraram até $before e registra cada uma no log. Chamar dentro de exclusively(). */
     public function purgeExpired(int $before): void;
 
     /** Solicitações ainda válidas, aprovadas ou não; de todas as origens quando $origin é null. */
@@ -18,7 +18,7 @@ interface RequestStore
     /** Solicitação não aprovada cujo prazo terminou. */
     public function isExpired(string $code, int $now): bool;
 
-    /** @return array{code:string, machine:string, ip:string}|null Só solicitações ainda não aprovadas. */
+    /** @return array{id:int, code:string, machine:string, ip:string, created:int}|null Só solicitações ainda não aprovadas. */
     public function findPendingByCode(string $code, int $now): ?array;
 
     /** Aprova de forma atômica; false se a solicitação não existe, expirou ou já foi aprovada. */
@@ -30,7 +30,7 @@ interface RequestStore
     /** Grava o IP atual da solicitação ainda não aprovada: a aprovação confere o IP de onde o instalador consulta agora. */
     public function updatePendingIp(string $deviceHash, string $ip): void;
 
-    /** @return array{blocks_id:?int, users_id:?int, profiles_id:?int}|null */
+    /** @return array{id:int, machine:string, blocks_id:?int, users_id:?int, profiles_id:?int}|null */
     public function findByDevice(string $deviceHash, int $now): ?array;
 
     /** Remove a solicitação aprovada; true somente para quem de fato a removeu (garante uso único). */

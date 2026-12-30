@@ -61,7 +61,7 @@ final class PairingService
         return $code !== '' && $this->store->isExpired($code, $now);
     }
 
-    /** @return array{code:string, machine:string, ip:string}|null */
+    /** @return array{id:int, code:string, machine:string, ip:string, created:int}|null */
     public function review(string $code, int $now): ?array
     {
         $code = self::cleanCode($code);
@@ -92,7 +92,7 @@ final class PairingService
     }
 
     /**
-     * @return array{status:'pending'}|array{status:'ok', config:array<string,string>}
+     * @return array{status:'pending'}|array{status:'ok', request:array<string,int|string>, config:array<string,string>}
      */
     public function claim(string $device, int $now, string $ip = ''): array
     {
@@ -124,7 +124,7 @@ final class PairingService
             throw new PairingException(410);
         }
 
-        return ['status' => 'ok', 'config' => [
+        return ['status' => 'ok', 'request' => $row, 'config' => [
             'server' => $this->inventoryUrl,
             // A etiqueta do agente é o id do bloco: renomear área ou bloco não muda a etiqueta.
             'tag' => (string) $row['blocks_id'],

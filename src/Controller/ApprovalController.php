@@ -56,9 +56,12 @@ final class ApprovalController extends AbstractController
                 throw new AccessDeniedHttpException();
             }
             $code = PairingService::cleanCode((string) $request->request->get('codigo'));
-            $deleted = $code !== '' && (new DbRequestStore())->deletePending($code);
+            // Lida antes de apagar; 0 inclui a que acabou de expirar, que também pode ser excluída.
+            $pending = Services::pairing()->review($code, 0);
+            $deleted = $pending !== null && (new DbRequestStore())->deletePending($code);
             if ($deleted) {
-                Audit::log('request_deleted', ['user' => $this->userId(), 'profile' => $this->profileId()]);
+                Audit::log(sprintf('Solicitação %d EXCLUÍDA por %s. Computador: %s, IP %s, pedida em %s.', $pending['id'],
+                    $this->actor(), $pending['machine'], $pending['ip'], date('d/m/Y H:i:s', $pending['created'])));
             }
             $message = $deleted ? 'Solicitação removida da fila.' : 'Código inválido, aprovado ou expirado.';
 
@@ -68,11 +71,13 @@ final class ApprovalController extends AbstractController
         $refused = false;
         $blockId = (int) $request->request->get('destination');
         $code = (string) $request->request->get('codigo');
-        $reviewed = Services::pairing()->review($code, time());
+        // 0 inclui a que acabou de expirar, para o log dizer qual era.
+        $reviewed = Services::pairing()->review($code, 0);
+        $subject = $reviewed === null ? 'Aprovação' : "Solicitação {$reviewed['id']}";
+        $details = 'Bloco: ' . Audit::block($blockId) . '.' . ($reviewed === null ? '' : " Computador: {$reviewed['machine']}, IP {$reviewed['ip']}.");
         try {
             Services::pairing()->aprove($code, $blockId, $this->userId(), $this->profileId(), time());
-            Audit::log('aprove', ['user' => $this->userId(), 'profile' => $this->profileId(), 'block' => $blockId,
-                'machine' => $reviewed['machine'] ?? '', 'ip' => $reviewed['ip'] ?? '']);
+            Audit::log("$subject APROVADA por {$this->actor()}. $details");
         } catch (PairingException $e) {
             $block = $choices[$blockId] ?? null;
             // A solicitação foi excluída: não há o que fazer nesta tela, que mostra só o resultado.
@@ -95,8 +100,7 @@ final class ApprovalController extends AbstractController
                 ),
                 default => 'Seu perfil não pode autorizar este bloco.',
             };
-            Audit::log('approval_refused', ['user' => $this->userId(), 'block' => $blockId, 'status' => $e->status,
-                'machine' => $reviewed['machine'] ?? '', 'ip' => $reviewed['ip'] ?? '']);
+            Audit::log("$subject RECUSADA. Quem tentou aprovar: {$this->actor()}. $details Motivo: " . Audit::reason($e) . '.');
         }
 
         return $this->page($choices, '', null, '', $message, authorizationRegistered: $message === null, refused: $refused);
@@ -141,6 +145,11 @@ final class ApprovalController extends AbstractController
     private function profileId(): int
     {
         return (int) ($_SESSION['glpiactiveprofile']['id'] ?? 0);
+    }
+
+    private function actor(): string
+    {
+        return Audit::user($this->userId(), $this->profileId());
     }
 
     private function userId(): int

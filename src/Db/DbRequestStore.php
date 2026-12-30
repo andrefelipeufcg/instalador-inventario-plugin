@@ -2,6 +2,7 @@
 
 namespace GlpiPlugin\Instaladorinventarioplugin\Db;
 
+use GlpiPlugin\Instaladorinventarioplugin\Audit;
 use GlpiPlugin\Instaladorinventarioplugin\PairingException;
 use GlpiPlugin\Instaladorinventarioplugin\RequestStore;
 
@@ -26,7 +27,17 @@ final class DbRequestStore implements RequestStore
     public function purgeExpired(int $before): void
     {
         global $DB;
-        $DB->delete(self::TABLE, ['expires' => ['<=', $before]]);
+        $where = ['expires' => ['<=', $before]];
+        $expired = iterator_to_array($DB->request(['FROM' => self::TABLE, 'WHERE' => $where, 'ORDER' => 'id']), false);
+        $DB->delete(self::TABLE, $where);
+        foreach ($expired as $row) {
+            $when = date('d/m/Y H:i:s', (int) $row['expires']);
+            $computer = "Computador: {$row['machine']}, IP {$row['ip']}.";
+            Audit::log($row['blocks_id'] === null
+                ? "Solicitação {$row['id']} EXPIRADA sem resposta em $when. $computer"
+                : sprintf('Solicitação %d EXPIRADA em %s: foi aprovada, mas o computador não buscou a configuração. Aprovada por %s. Bloco: %s. %s',
+                    $row['id'], $when, Audit::user((int) $row['users_id'], (int) $row['profiles_id']), Audit::block((int) $row['blocks_id']), $computer));
+        }
     }
 
     public function countPending(int $now, ?string $origin = null): int
@@ -69,7 +80,7 @@ final class DbRequestStore implements RequestStore
         }
         $code = (string) $row['code'];
 
-        return ['code' => substr($code, 0, 5) . '-' . substr($code, 5), 'machine' => $row['machine'], 'ip' => $row['ip']];
+        return ['id' => (int) $row['id'], 'code' => substr($code, 0, 5) . '-' . substr($code, 5), 'machine' => $row['machine'], 'ip' => $row['ip'], 'created' => (int) $row['created']];
     }
 
     /** @return list<array{machine:string, code:string, ip:string, created_at:string, expires_at:string, repeated:bool}> */
@@ -138,7 +149,7 @@ final class DbRequestStore implements RequestStore
             return null;
         }
 
-        return ['blocks_id' => $row['blocks_id'] === null ? null : (int) $row['blocks_id'], 'users_id' => $row['users_id'] === null ? null : (int) $row['users_id'],
+        return ['id' => (int) $row['id'], 'machine' => $row['machine'], 'blocks_id' => $row['blocks_id'] === null ? null : (int) $row['blocks_id'], 'users_id' => $row['users_id'] === null ? null : (int) $row['users_id'],
             'profiles_id' => $row['profiles_id'] === null ? null : (int) $row['profiles_id']];
     }
 
