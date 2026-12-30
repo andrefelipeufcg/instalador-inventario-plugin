@@ -36,7 +36,9 @@ final class PublicApiController extends AbstractController
                 throw new PairingException(400);
             }
             $created = Services::pairing()->create($machine, (string) $request->getClientIp(), $now);
-            Audit::log('request_created', ['ip' => $request->getClientIp(), 'machine' => $machine]);
+            $pending = Services::pairing()->review($created['code'], $now);
+            Audit::log(sprintf('Solicitação %d CRIADA pelo computador %s, IP %s. Aguarda aprovação até %s.',
+                $pending['id'] ?? 0, $machine, $request->getClientIp(), date('d/m/Y H:i:s', $now + $created['expires_in'])));
 
             return [201, $created];
         });
@@ -61,7 +63,9 @@ final class PublicApiController extends AbstractController
             if ($result['status'] === 'pending') {
                 return [202, ['status' => 'pending']];
             }
-            Audit::log('credential_delivered', ['ip' => $request->getClientIp(), 'tag' => $result['config']['tag']]);
+            $row = $result['request'];
+            Audit::log(sprintf('Solicitação %d ENTREGUE ao computador %s, IP %s, que recebeu a configuração do agente. Bloco: %s. Aprovada por %s.',
+                $row['id'], $row['machine'], $request->getClientIp(), Audit::block($row['blocks_id']), Audit::user($row['users_id'], $row['profiles_id'])));
 
             return [200, $result['config']];
         });
@@ -107,7 +111,8 @@ final class PublicApiController extends AbstractController
     {
         $origin = $e->reason === 'queue_full' ? '' : FixedWindowLimiter::network($ip);
         if (Services::limiter()->allow('log', md5("$route|{$e->status}|{$e->reason}|$origin"), 1, 600, $now)) {
-            Audit::log('denied', ['ip' => $ip, 'route' => $route, 'status' => $e->status, 'reason' => $e->reason]);
+            Audit::log(sprintf('Chamada do instalador RECUSADA ao %s. IP %s. Motivo: %s.',
+                $route === 'create' ? 'pedir a instalação' : 'consultar a aprovação', $ip, Audit::reason($e)));
         }
     }
 

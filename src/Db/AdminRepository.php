@@ -64,10 +64,11 @@ final class AdminRepository
     }
 
     /**
+     * @param ?int $id null cria o bloco e recebe o id dele
      * @param array{entities_id:?int, locations_id:?int} $rules entidade e localização atribuídas pelas regras do bloco
      * @param list<int> $profiles perfis autorizados no bloco
      */
-    public function saveBlock(?int $id, string $area, string $label, string $client, array $rules, array $profiles): ?string
+    public function saveBlock(?int &$id, string $area, string $label, string $client, array $rules, array $profiles): ?string
     {
         global $DB;
         if ($this->duplicate($area, $label, $id)) {

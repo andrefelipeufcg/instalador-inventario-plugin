@@ -13,6 +13,7 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
+use GlpiPlugin\Instaladorinventarioplugin\Audit;
 use GlpiPlugin\Instaladorinventarioplugin\AuthorizationPolicy;
 use GlpiPlugin\Instaladorinventarioplugin\CounterStore;
 use GlpiPlugin\Instaladorinventarioplugin\CredentialProvider;
@@ -22,6 +23,17 @@ use GlpiPlugin\Instaladorinventarioplugin\PairingException;
 use GlpiPlugin\Instaladorinventarioplugin\PairingService;
 use GlpiPlugin\Instaladorinventarioplugin\RequestStore;
 use GlpiPlugin\Instaladorinventarioplugin\ScopePolicy;
+
+/** No lugar do Toolbox do GLPI, que grava o arquivo de log. */
+final class Toolbox
+{
+    public static string $logged = '';
+
+    public static function logInFile(string $name, string $text): void
+    {
+        self::$logged = $text;
+    }
+}
 
 final class MemoryStore implements RequestStore
 {
@@ -54,7 +66,7 @@ final class MemoryStore implements RequestStore
     public function insert(string $deviceHash, string $code, string $machine, string $ip, string $origin, int $created, int $expires): void
     {
         $this->insertedUnlocked = $this->insertedUnlocked || !$this->locked;
-        $this->rows[$deviceHash] = compact('code', 'machine', 'ip', 'origin', 'expires') + ['blocks_id' => null, 'users_id' => null, 'profiles_id' => null];
+        $this->rows[$deviceHash] = compact('code', 'machine', 'ip', 'origin', 'created', 'expires') + ['id' => count($this->rows) + 1, 'blocks_id' => null, 'users_id' => null, 'profiles_id' => null];
     }
 
     public function isExpired(string $code, int $now): bool
@@ -71,7 +83,7 @@ final class MemoryStore implements RequestStore
     {
         foreach ($this->rows as $r) {
             if ($r['code'] === $code && $r['blocks_id'] === null && $r['expires'] > $now) {
-                return ['code' => $r['code'], 'machine' => $r['machine'], 'ip' => $r['ip']];
+                return ['id' => $r['id'], 'code' => $r['code'], 'machine' => $r['machine'], 'ip' => $r['ip'], 'created' => $r['created']];
             }
         }
         return null;
@@ -111,7 +123,7 @@ final class MemoryStore implements RequestStore
     public function findByDevice(string $deviceHash, int $now): ?array
     {
         $r = $this->rows[$deviceHash] ?? null;
-        return $r !== null && $r['expires'] > $now ? ['blocks_id' => $r['blocks_id'], 'users_id' => $r['users_id'], 'profiles_id' => $r['profiles_id']] : null;
+        return $r !== null && $r['expires'] > $now ? ['id' => $r['id'], 'machine' => $r['machine'], 'blocks_id' => $r['blocks_id'], 'users_id' => $r['users_id'], 'profiles_id' => $r['profiles_id']] : null;
     }
 
     public function consume(string $deviceHash): bool
@@ -220,6 +232,8 @@ check('aprovação válida', status(fn () => $svc->aprove($made['code'], 12, 1, 
 check('aprovar de novo -> 409', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 409);
 $claimed = $svc->claim($made['device'], $now);
 check('entrega a configuração do bloco', $claimed['status'] === 'ok' && $claimed['config']['client_secret'] === 'sec' && $claimed['config']['tag'] === '12');
+check('a entrega informa a solicitação, o computador e quem aprovou, fora da configuração', $claimed['request'] === ['id' => 1, 'machine' => 'PC-1', 'blocks_id' => 12, 'users_id' => 1, 'profiles_id' => 7]
+    && array_keys($claimed['config']) === ['server', 'tag', 'client_id', 'client_secret']);
 check('uso único: segunda entrega -> 410', status(fn () => $svc->claim($made['device'], $now)) === 410);
 
 [$svc, $store, $policy, $credentials] = fixture();
@@ -345,5 +359,21 @@ check('cliente SSO (sem escopo) não é elegível', !ScopePolicy::isInventoryOnl
 check('escopo extra não é elegível', !ScopePolicy::isInventoryOnly('["inventory","api"]'));
 check('JSON inválido ou nulo não é elegível', !ScopePolicy::isInventoryOnly('{x') && !ScopePolicy::isInventoryOnly(null));
 check('código malformado é rejeitado', PairingService::cleanCode('abc') === '' && PairingService::cleanCode(' abcde-fgh23 ') === 'ABCDEFGH23');
+
+Audit::log("Bloco STI / Praça\r\n2026-12-30 10:00:00 [2@glpi]\nSolicitação 9 APROVADA\x00\u{202E}\u{2028}fim");
+check('o log mantém acentos e espaços', str_starts_with(Toolbox::$logged, 'Bloco STI / Praça '));
+check('texto de fora não cria outra linha no log', preg_match('/[\p{C}\p{Zl}\p{Zp}]/u', rtrim(Toolbox::$logged, PHP_EOL)) === 0 && str_ends_with(Toolbox::$logged, 'fim' . PHP_EOL));
+Audit::log("Bloco \xE9 inválido");
+check('texto em UTF-8 inválido ainda é registrado', str_contains(Toolbox::$logged, 'inválido'));
+
+check('mudança mostra o valor anterior e o novo', Audit::changes(['perfis liberados' => 'Técnico', 'área' => 'STI'], ['perfis liberados' => 'Técnico, Supervisor', 'área' => 'STI']) === 'perfis liberados de "Técnico" para "Técnico, Supervisor"');
+check('criação mostra só o valor gravado', Audit::changes([], ['área' => 'STI', 'bloco' => 'BB']) === 'área "STI"; bloco "BB"');
+check('sem mudança não há texto', Audit::changes(['a' => '1'], ['a' => '1']) === '');
+
+foreach ([401 => '', 403 => '', 409 => '', 410 => '', 422 => 'ip_not_allowed', 503 => 'client_unavailable'] as $code => $why) {
+    check("recusa $code tem motivo por extenso", preg_match('/^\p{Ll}[^_]{15,} \(' . $code . '\)$/u', Audit::reason(new PairingException($code, $why))) === 1);
+}
+$texts = array_map(static fn (string $why): string => Audit::reason(new PairingException(429, $why)), ['rate_limit', 'origin_queue_full', 'queue_full', 'busy']);
+check('cada recusa 429 tem o seu motivo por extenso', count(array_unique($texts)) === 4 && !str_contains(implode($texts), '_'));
 
 exit($failures === 0 ? 0 : 1);

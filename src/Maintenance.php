@@ -15,7 +15,9 @@ final class Maintenance
     public static function cronPurge(\CronTask $task): int
     {
         $now = time();
-        (new DbRequestStore())->purgeExpired($now - PairingService::RETENTION);
+        $store = new DbRequestStore();
+        // A mesma trava da criação, que também limpa: cada solicitação expirada é registrada uma vez só.
+        $store->exclusively(static fn () => $store->purgeExpired($now - PairingService::RETENTION));
         (new DbCounterStore())->purgeBefore($now - 86400);
 
         return 1;

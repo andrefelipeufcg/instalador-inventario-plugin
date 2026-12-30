@@ -20,12 +20,12 @@ Estado: **esqueleto**. O núcleo tem testes (`php tests/core.php`); controllers,
 - Só são elegíveis clientes OAuth ativos cujo único escopo é `inventory` (o cliente do SSO nunca é entregue).
 - As credenciais são lidas do GLPI só no momento da entrega e não são gravadas pelo plugin.
 - Fila com teto total e por origem, limite de frequência nas duas rotas (ver **Limites**) e limite de consultas de código por técnico.
-- Interruptor "Aceitar solicitações" desligado por padrão. Log em `files/_log/instaladorinventarioplugin.log` sem segredos.
+- Interruptor "Aceitar solicitações" desligado por padrão. Log sem segredos (ver [Log](#log)).
 - Recomendado: `allowed_ips` nos clientes OAuth, um cliente por bloco e as proteções de infraestrutura abaixo.
 
 ## Limites
 
-Ajustáveis em **Configurar > Plugins > Instalador de inventário**, seção **Limites**, por quem tem o direito de configuração do GLPI. A instalação grava os valores padrão, e a atualização mantém os valores já ajustados. **Restaurar padrão** grava de novo os valores padrão. Valores fora da faixa são recusados. Cada alteração é registrada em `files/_log/instaladorinventarioplugin.log` com data e usuário. Uma *origem* é um endereço IPv4 ou uma rede IPv6 /64.
+Ajustáveis em **Configurar > Plugins > Instalador de inventário**, seção **Limites**, por quem tem o direito de configuração do GLPI. A instalação grava os valores padrão, e a atualização mantém os valores já ajustados. **Restaurar padrão** grava de novo os valores padrão. Valores fora da faixa são recusados. Cada alteração é registrada no [log](#log) com data, usuário, valor anterior e valor novo. Uma *origem* é um endereço IPv4 ou uma rede IPv6 /64.
 
 | Parâmetro | Padrão | Faixa |
 |---|---|---|
@@ -49,6 +49,23 @@ O plugin usa o endereço que o GLPI informa para a requisição e não lê cabe�
 - GLPI 12: também há `GLPI_TRUSTED_REVERSE_PROXIES` ([Symfony: proxies confiáveis](https://symfony.com/doc/current/deployment/proxies.html)).
 
 Complementos recomendados, fora do plugin: [`limit_req`](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html) ou equivalente em `/plugins/instaladorinventarioplugin/api/` (com rajada compatível com o maior lote), limite de conexões e monitoramento do log. Os limites do plugin complementam, e não substituem, os limites do proxy. A aprovação do técnico continua obrigatória.
+
+## Log
+
+O arquivo `files/_log/instaladorinventarioplugin.log` guarda o histórico das instalações e das mudanças na administração. Cada registro é uma frase, com o nome e, entre parênteses, o id:
+
+```text
+Solicitação 57 CRIADA pelo computador PC-EXEMPLO, IP 192.0.2.10. Aguarda aprovação até 29/12/2026 01:38:35.
+Solicitação 57 APROVADA por Maria Silva (login maria.silva, id 10), perfil Técnico (id 15). Bloco: STI / Bloco BB (id 1). Computador: PC-EXEMPLO, IP 192.0.2.10.
+Solicitação 57 ENTREGUE ao computador PC-EXEMPLO, IP 192.0.2.10, que recebeu a configuração do agente. Bloco: STI / Bloco BB (id 1). Aprovada por Maria Silva (login maria.silva, id 10), perfil Técnico (id 15).
+Bloco STI / Bloco BB (id 1) ALTERADO por Maria Silva (login maria.silva, id 10): perfis liberados de "Técnico" para "Técnico, Supervisor".
+```
+
+- Também são registradas as solicitações recusadas (com o motivo), excluídas e expiradas, e as chamadas do instalador recusadas.
+- O número da solicitação liga o pedido, a aprovação e a entrega. Para ver tudo de uma instalação, procure por `Solicitação 57 `.
+- A solicitação expirada é registrada quando é apagada, 1 hora ou mais depois do prazo; a frase traz a data em que ela expirou.
+- O instalador não informa quem está usando o computador: o log mostra o computador e o IP de quem pediu e o técnico que aprovou.
+- O log nunca contém o secret, a chave do dispositivo nem o código de aprovação, mas contém nome e login de pessoas. O plugin não apaga registros antigos; a ação automática `circularlogs` do GLPI, desativada por padrão, arquiva e apaga todos os arquivos de log do GLPI.
 
 ## Atualização
 
