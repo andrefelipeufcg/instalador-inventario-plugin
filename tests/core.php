@@ -18,6 +18,7 @@ use GlpiPlugin\Instaladorinventarioplugin\AuthorizationPolicy;
 use GlpiPlugin\Instaladorinventarioplugin\CounterStore;
 use GlpiPlugin\Instaladorinventarioplugin\CredentialProvider;
 use GlpiPlugin\Instaladorinventarioplugin\FixedWindowLimiter;
+use GlpiPlugin\Instaladorinventarioplugin\InventoryGate;
 use GlpiPlugin\Instaladorinventarioplugin\Limits;
 use GlpiPlugin\Instaladorinventarioplugin\PairingException;
 use GlpiPlugin\Instaladorinventarioplugin\PairingService;
@@ -60,13 +61,13 @@ final class MemoryStore implements RequestStore
 
     public function countPending(int $now, ?string $origin = null): int
     {
-        return count(array_filter($this->rows, static fn ($r) => $r['expires'] > $now && ($origin === null || $r['origin'] === $origin)));
+        return count(array_filter($this->rows, static fn ($r) => $r['expires'] > $now && $r['delivered'] === null && ($origin === null || $r['origin'] === $origin)));
     }
 
-    public function insert(string $deviceHash, string $code, string $machine, string $ip, string $origin, int $created, int $expires): void
+    public function insert(string $deviceHash, string $code, string $machine, ?string $uuid, string $ip, string $origin, int $created, int $expires): void
     {
         $this->insertedUnlocked = $this->insertedUnlocked || !$this->locked;
-        $this->rows[$deviceHash] = compact('code', 'machine', 'ip', 'origin', 'created', 'expires') + ['id' => count($this->rows) + 1, 'blocks_id' => null, 'users_id' => null, 'profiles_id' => null];
+        $this->rows[$deviceHash] = compact('code', 'machine', 'uuid', 'ip', 'origin', 'created', 'expires') + ['id' => count($this->rows) + 1, 'blocks_id' => null, 'users_id' => null, 'profiles_id' => null, 'delivered' => null];
     }
 
     public function isExpired(string $code, int $now): bool
@@ -123,15 +124,16 @@ final class MemoryStore implements RequestStore
     public function findByDevice(string $deviceHash, int $now): ?array
     {
         $r = $this->rows[$deviceHash] ?? null;
-        return $r !== null && $r['expires'] > $now ? ['id' => $r['id'], 'machine' => $r['machine'], 'blocks_id' => $r['blocks_id'], 'users_id' => $r['users_id'], 'profiles_id' => $r['profiles_id']] : null;
+        return $r !== null && $r['expires'] > $now && $r['delivered'] === null ? ['id' => $r['id'], 'machine' => $r['machine'], 'blocks_id' => $r['blocks_id'], 'users_id' => $r['users_id'], 'profiles_id' => $r['profiles_id']] : null;
     }
 
-    public function consume(string $deviceHash): bool
+    public function consume(string $deviceHash, int $now): bool
     {
-        if (!isset($this->rows[$deviceHash]) || $this->rows[$deviceHash]['blocks_id'] === null) {
+        $row = $this->rows[$deviceHash] ?? null;
+        if ($row === null || $row['blocks_id'] === null || $row['delivered'] !== null) {
             return false;
         }
-        unset($this->rows[$deviceHash]);
+        $this->rows[$deviceHash]['delivered'] = $now;
         return true;
     }
 }
@@ -221,6 +223,11 @@ check('chave do dispositivo com 43 caracteres', preg_match('/^[A-Za-z0-9_-]{43}$
 check('código no formato XXXXX-XXXXX', preg_match('/^[A-Z0-9]{5}-[A-Z0-9]{5}$/', $made['code']) === 1);
 check('banco guarda só o hash da chave', !isset($store->rows[$made['device']]) && isset($store->rows[hash('sha256', $made['device'])]));
 check('nome de máquina inválido -> 400', status(fn () => $svc->create("PC 1;DROP", '10.0.0.1', $now)) === 400);
+$uuid = '4C4C4544-0000-4000-8000-000000000001';
+$svc->create('PC-UUID', '10.0.0.1', $now, $uuid);
+check('guarda o UUID enviado pelo instalador; sem ele, fica vazio', array_column($store->rows, 'uuid', 'machine') === ['PC-1' => null, 'PC-UUID' => $uuid]);
+check('UUID inválido -> 400', status(fn () => $svc->create('PC-UUID', '10.0.0.1', $now, "$uuid' OR 1")) === 400 && status(fn () => $svc->create('PC-UUID', '10.0.0.1', $now, '')) === 400);
+array_pop($store->rows);
 check('claim sem aprovação -> pendente', $svc->claim($made['device'], $now)['status'] === 'pending');
 check('chave malformada -> 401', status(fn () => $svc->claim('curta', $now)) === 401);
 check('chave desconhecida -> 410', status(fn () => $svc->claim(str_repeat('a', 43), $now)) === 410);
@@ -235,6 +242,9 @@ check('entrega a configuração do bloco', $claimed['status'] === 'ok' && $claim
 check('a entrega informa a solicitação, o computador e quem aprovou, fora da configuração', $claimed['request'] === ['id' => 1, 'machine' => 'PC-1', 'blocks_id' => 12, 'users_id' => 1, 'profiles_id' => 7]
     && array_keys($claimed['config']) === ['server', 'tag', 'client_id', 'client_secret']);
 check('uso único: segunda entrega -> 410', status(fn () => $svc->claim($made['device'], $now)) === 410);
+check('a aprovação entregue fica guardada, com a data', array_column($store->rows, 'delivered') === [$now]);
+check('a aprovação entregue não ocupa a fila', $store->countPending($now) === 0);
+check('o código entregue não aprova de novo -> 409', status(fn () => $svc->aprove($made['code'], 12, 1, 7, $now)) === 409);
 
 [$svc, $store, $policy, $credentials] = fixture();
 $made = $svc->create('PC-2', '10.0.0.2', $now);
@@ -299,7 +309,7 @@ function reason(callable $fn): string
 
 [$svc, $store] = fixture();
 for ($i = 0; $i < Limits::SPEC['max_pending'][0]; $i++) {
-    $store->insert("h$i", "C$i", 'PC', '', "origem$i", $now, $now + 100);
+    $store->insert("h$i", "C$i", 'PC', null, '', "origem$i", $now, $now + 100);
 }
 check('fila cheia -> 429 queue_full', reason(fn () => $svc->create('PC-9', '10.0.0.9', $now)) === 'queue_full');
 check('expiradas não ocupam a fila', status(fn () => $svc->create('PC-9', '10.0.0.9', $now + 101)) === 0);
@@ -325,7 +335,7 @@ check('validade configurável', $made['expires_in'] === 1800 && $svc->review($ma
 
 check('sem configuração valem os padrões originais', Limits::from([]) === [
     'max_pending' => 2000, 'max_pending_per_origin' => 2000, 'create_limit' => 20, 'create_window_minutes' => 10,
-    'claim_limit_per_minute' => 120, 'review_limit_per_minute' => 30, 'request_ttl_minutes' => 10,
+    'claim_limit_per_minute' => 120, 'review_limit_per_minute' => 30, 'request_ttl_minutes' => 10, 'approval_ttl_days' => 7,
 ]);
 check('limites ausentes ou inválidos usam o padrão', Limits::from(['max_pending' => 'x', 'create_limit' => '50'])['max_pending'] === 2000 && Limits::from(['create_limit' => '50'])['create_limit'] === 50);
 $form = array_map('strval', Limits::defaults());
@@ -375,5 +385,12 @@ foreach ([401 => '', 403 => '', 409 => '', 410 => '', 422 => 'ip_not_allowed', 5
 }
 $texts = array_map(static fn (string $why): string => Audit::reason(new PairingException(429, $why)), ['rate_limit', 'origin_queue_full', 'queue_full', 'busy']);
 check('cada recusa 429 tem o seu motivo por extenso', count(array_unique($texts)) === 4 && !str_contains(implode($texts), '_'));
+
+check('mesmo computador: maiúsculas e nome completo não importam', InventoryGate::sameMachine('SRV-1.exemplo.edu.br', 'srv-1'));
+check('outro computador não usa a aprovação', !InventoryGate::sameMachine('PC-1', 'PC-10') && !InventoryGate::sameMachine('PC-1', '') && !InventoryGate::sameMachine('.', ''));
+check('a aprovação com UUID só vale para o mesmo UUID', InventoryGate::sameUuid($uuid, strtolower($uuid)) && !InventoryGate::sameUuid($uuid, '4C4C4544-0000-4000-8000-000000000002') && !InventoryGate::sameUuid($uuid, ''));
+check('a aprovação sem UUID vale pelo nome', InventoryGate::sameUuid(null, $uuid) && InventoryGate::sameUuid(null, ''));
+check('lê a identificação do computador', InventoryGate::read(json_decode('{"deviceid":"PC-1-2026-12-30-10-00-00","content":{"hardware":{"name":" PC-1 ","uuid":"U-1"},"bios":{"ssn":" S-1 "}}}')) === ['deviceid' => 'PC-1-2026-12-30-10-00-00', 'name' => 'PC-1', 'uuid' => 'U-1', 'serial' => 'S-1']);
+check('inventário parcial ou malformado não quebra a leitura', InventoryGate::read(json_decode('{"deviceid":["x"],"content":{"hardware":"x"}}')) === ['deviceid' => '', 'name' => '', 'uuid' => '', 'serial' => '']);
 
 exit($failures === 0 ? 0 : 1);

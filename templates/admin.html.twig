@@ -35,6 +35,10 @@
         <label class="form-label">URL de inventário entregue aos computadores
             <input name="server_url" value="{{ server_url }}" class="form-control" placeholder="https://glpi.exemplo/front/inventory.php">
         </label>
+        <div class="form-check mt-2">
+            <input type="checkbox" id="instalador-refuse-unapproved" name="refuse_unapproved" class="form-check-input" {{ refuse_unapproved ? 'checked' }}>
+            {{ inputs.label('Recusar o inventário de computador novo sem aprovação', 'instalador-refuse-unapproved', {helper: 'Marcado, o computador que não está no GLPI (ou está na lixeira) só entra se tiver sido aprovado pelo instalador. Desmarcado, o inventário é aceito e só registrado no log. Os computadores que já estão no GLPI continuam entrando nos dois casos.'}, 'form-check-label') }}
+        </div>
         <div><button class="btn btn-primary mt-2">Salvar</button></div>
     </form>
 
@@ -50,7 +54,8 @@
                 create_window_minutes: 'Janela de tempo em que as novas solicitações de cada origem são contadas.',
                 claim_limit_per_minute: 'Quantas vezes por minuto uma mesma origem pode perguntar se a solicitação já foi aprovada. Cada computador em espera consulta cerca de 12 vezes por minuto; para N computadores atrás do mesmo NAT, use pelo menos 12 × N.',
                 review_limit_per_minute: 'Quantos códigos cada técnico pode conferir por minuto na tela de aprovação. Impede que alguém tente adivinhar códigos em sequência.',
-                request_ttl_minutes: 'Prazo para o técnico aprovar. Depois disso a solicitação expira e a instalação precisa ser iniciada de novo no computador.'
+                request_ttl_minutes: 'Prazo para o técnico aprovar. Depois disso a solicitação expira e a instalação precisa ser iniciada de novo no computador.',
+                approval_ttl_days: 'Quantos dias o computador aprovado tem para enviar o primeiro inventário. Depois disso a aprovação deixa de valer, e é preciso rodar o instalador de novo e aprovar o novo código. Só tem efeito com a recusa de computador novo sem aprovação marcada na aba Geral.'
             } %}
             <div class="row g-3">
                 {% for key, label in limit_labels %}

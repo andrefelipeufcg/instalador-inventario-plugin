@@ -32,10 +32,11 @@ final class PublicApiController extends AbstractController
         return $this->guard($request, 'create', $limits['create_limit'], $limits['create_window_minutes'] * 60, function (int $now) use ($request): array {
             $data = $this->jsonBody($request);
             $machine = is_array($data) ? ($data['machine'] ?? null) : null;
-            if (!is_string($machine)) {
+            $uuid = is_array($data) ? ($data['uuid'] ?? null) : null;
+            if (!is_string($machine) || ($uuid !== null && !is_string($uuid))) {
                 throw new PairingException(400);
             }
-            $created = Services::pairing()->create($machine, (string) $request->getClientIp(), $now);
+            $created = Services::pairing()->create($machine, (string) $request->getClientIp(), $now, $uuid);
             $pending = Services::pairing()->review($created['code'], $now);
             Audit::log(sprintf('Solicitação %d CRIADA pelo computador %s, IP %s. Aguarda aprovação até %s.',
                 $pending['id'] ?? 0, $machine, $request->getClientIp(), date('d/m/Y H:i:s', $now + $created['expires_in'])));

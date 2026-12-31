@@ -14,6 +14,7 @@ final class Limits
         'claim_limit_per_minute' => [120, 20, 10000],
         'review_limit_per_minute' => [30, 5, 600],
         'request_ttl_minutes' => [10, 5, 60],
+        'approval_ttl_days' => [7, 1, 90],
     ];
 
     public const LABELS = [
@@ -24,6 +25,7 @@ final class Limits
         'claim_limit_per_minute' => 'Consultas por origem a cada minuto',
         'review_limit_per_minute' => 'Consultas de código por técnico a cada minuto',
         'request_ttl_minutes' => 'Validade da solicitação (minutos)',
+        'approval_ttl_days' => 'Prazo para o primeiro inventário (dias)',
     ];
 
     /** Valores gravados; o que estiver ausente ou fora da faixa volta ao padrão. */
