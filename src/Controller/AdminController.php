@@ -45,6 +45,7 @@ final class AdminController extends AbstractController
         return $this->render('@instaladorinventarioplugin/admin.html.twig', [
             'enabled' => Settings::enabled(),
             'server_url' => Settings::inventoryUrl(),
+            'refuse_unapproved' => Settings::refusesUnapproved(),
             'limits' => Settings::limits(),
             'limit_spec' => Limits::SPEC,
             'limit_labels' => Limits::LABELS,
@@ -82,7 +83,7 @@ final class AdminController extends AbstractController
         $input = $request->request;
         $action = (string) $input->get('action');
         $error = match ($action) {
-            'save_settings' => $this->saveSettings($input->has('enabled'), trim((string) $input->get('server_url'))),
+            'save_settings' => $this->saveSettings($input->has('enabled'), trim((string) $input->get('server_url')), $input->has('refuse_unapproved')),
             'save_limits' => $this->saveLimits($input->all()),
             'reset_limits' => $this->applyLimits(Limits::defaults()),
             'save_block' => $this->saveBlock($repository, $input),
@@ -111,14 +112,15 @@ final class AdminController extends AbstractController
         return new RedirectResponse(Settings::webPath('/admin' . $query . '#' . $tab));
     }
 
-    private function saveSettings(bool $enabled, string $serverUrl): ?string
+    private function saveSettings(bool $enabled, string $serverUrl, bool $refuseUnapproved): ?string
     {
         if (!Settings::isValidInventoryUrl($serverUrl)) {
             return 'A URL de inventário precisa ser HTTPS, sem usuário, parâmetros ou fragmento.';
         }
-        $read = static fn (): array => ['Aceitar solicitações' => Settings::enabled() ? 'sim' : 'não', 'URL de inventário' => Settings::inventoryUrl()];
+        $read = static fn (): array => ['Aceitar solicitações' => Settings::enabled() ? 'sim' : 'não', 'URL de inventário' => Settings::inventoryUrl(),
+            'Recusar computador novo sem aprovação' => Settings::refusesUnapproved() ? 'sim' : 'não'];
         $before = $read();
-        Settings::save($enabled, $serverUrl);
+        Settings::save($enabled, $serverUrl, $refuseUnapproved);
         $this->logChange('Configuração geral ALTERADA', $before, $read());
 
         return null;

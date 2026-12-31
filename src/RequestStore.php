@@ -7,10 +7,10 @@ interface RequestStore
     /** Executa $operation sem concorrência com outra chamada deste método. */
     public function exclusively(callable $operation): mixed;
 
-    /** Remove as solicitações que expiraram até $before e registra cada uma no log. Chamar dentro de exclusively(). */
+    /** Remove as solicitações não entregues que expiraram até $before e registra cada uma no log. Chamar dentro de exclusively(). */
     public function purgeExpired(int $before): void;
 
-    /** Solicitações ainda válidas, aprovadas ou não; de todas as origens quando $origin é null. */
+    /** Solicitações ainda válidas e não entregues, aprovadas ou não; de todas as origens quando $origin é null. */
     public function countPending(int $now, ?string $origin = null): int;
 
     public function insert(string $deviceHash, string $code, string $machine, string $ip, string $origin, int $created, int $expires): void;
@@ -33,6 +33,6 @@ interface RequestStore
     /** @return array{id:int, machine:string, blocks_id:?int, users_id:?int, profiles_id:?int}|null */
     public function findByDevice(string $deviceHash, int $now): ?array;
 
-    /** Remove a solicitação aprovada; true somente para quem de fato a removeu (garante uso único). */
-    public function consume(string $deviceHash): bool;
+    /** Marca a solicitação aprovada como entregue; true somente para quem de fato a marcou (garante uso único). */
+    public function consume(string $deviceHash, int $now): bool;
 }

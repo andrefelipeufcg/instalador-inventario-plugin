@@ -4,6 +4,7 @@ namespace GlpiPlugin\Instaladorinventarioplugin;
 
 use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Instaladorinventarioplugin\Db\DbPolicy;
+use GlpiPlugin\Instaladorinventarioplugin\Db\DbRequestStore;
 
 /** Aba do computador: bloco do instalador ligado à etiqueta que o agente enviou (o id do bloco ou a etiqueta anterior à 1.2.0). */
 final class ComputerTab extends \CommonGLPI
@@ -26,10 +27,13 @@ final class ComputerTab extends \CommonGLPI
             'FROM' => 'glpi_oauthclients',
             'WHERE' => ['identifier' => $block['oauthclients_identifier']],
         ])->current();
+        $approval = (new DbRequestStore())->approvalOf($item->getID());
         TemplateRenderer::getInstance()->display('@instaladorinventarioplugin/computer_tab.html.twig', [
             'block' => $block,
             'client_name' => $client['name'] ?? null,
             'client_ips' => $client['allowed_ips'] ?? null,
+            'approval' => $approval,
+            'approved_by' => $approval === null ? null : Audit::user((int) $approval['users_id']),
         ]);
 
         return true;

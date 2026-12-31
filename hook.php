@@ -58,11 +58,15 @@ function plugin_instaladorinventarioplugin_install(): bool
         `blocks_id` int unsigned DEFAULT NULL,
         `users_id` int unsigned DEFAULT NULL,
         `profiles_id` int unsigned DEFAULT NULL,
+        `approved` int unsigned DEFAULT NULL,
+        `delivered` int unsigned DEFAULT NULL,
+        `computers_id` int unsigned DEFAULT NULL,
         PRIMARY KEY (`id`),
         UNIQUE KEY `device_hash` (`device_hash`),
         UNIQUE KEY `code` (`code`),
         KEY `expires` (`expires`),
-        KEY `origin_expires` (`origin`, `expires`)
+        KEY `origin_expires` (`origin`, `expires`),
+        KEY `computers_id` (`computers_id`)
     ) $options");
     $DB->doQuery("CREATE TABLE IF NOT EXISTS `glpi_plugin_instaladorinventarioplugin_blocks` (
         `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -100,6 +104,10 @@ function plugin_instaladorinventarioplugin_install(): bool
     $migration->addField($requests, 'origin', "varchar(64) NOT NULL DEFAULT ''", ['after' => 'ip']);
     $migration->addField($requests, 'created', 'int unsigned NOT NULL DEFAULT 0', ['after' => 'origin']);
     $migration->addKey($requests, ['origin', 'expires'], 'origin_expires');
+    foreach (['approved', 'delivered', 'computers_id'] as $column) {
+        $migration->addField($requests, $column, 'int unsigned DEFAULT NULL');
+    }
+    $migration->addKey($requests, 'computers_id');
     $migration->addField(DbPolicy::BLOCKS, 'entities_id', 'int unsigned DEFAULT NULL', ['after' => 'oauthclients_identifier']);
     $migration->addField(DbPolicy::BLOCKS, 'locations_id', 'int unsigned DEFAULT NULL', ['after' => 'entities_id']);
     $migration->executeMigration();
@@ -234,7 +242,7 @@ function plugin_instaladorinventarioplugin_uninstall(): bool
     $DB->doQuery('DROP TABLE IF EXISTS `glpi_plugin_instaladorinventarioplugin_hits`');
     CronTask::unregister('instaladorinventarioplugin');
     Session::addMessageAfterRedirect(
-        'Instalador de inventário: solicitações pendentes removidas; blocos, permissões e configuração foram preservados.',
+        'Instalador de inventário: solicitações e aprovações removidas; blocos, permissões e configuração foram preservados.',
         true,
         WARNING
     );

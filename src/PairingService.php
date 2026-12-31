@@ -120,7 +120,7 @@ final class PairingService
         if ($pair === null) {
             throw new PairingException(503);
         }
-        if (!$this->store->consume($hash)) {
+        if (!$this->store->consume($hash, $now)) {
             throw new PairingException(410);
         }
 

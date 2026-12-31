@@ -3,6 +3,7 @@
 namespace GlpiPlugin\Instaladorinventarioplugin\Db;
 
 use GlpiPlugin\Instaladorinventarioplugin\Audit;
+use GlpiPlugin\Instaladorinventarioplugin\InventoryGate;
 use GlpiPlugin\Instaladorinventarioplugin\PairingException;
 use GlpiPlugin\Instaladorinventarioplugin\RequestStore;
 
@@ -27,7 +28,7 @@ final class DbRequestStore implements RequestStore
     public function purgeExpired(int $before): void
     {
         global $DB;
-        $where = ['expires' => ['<=', $before]];
+        $where = ['expires' => ['<=', $before], 'delivered' => null];
         $expired = iterator_to_array($DB->request(['FROM' => self::TABLE, 'WHERE' => $where, 'ORDER' => 'id']), false);
         $DB->delete(self::TABLE, $where);
         foreach ($expired as $row) {
@@ -43,7 +44,7 @@ final class DbRequestStore implements RequestStore
     public function countPending(int $now, ?string $origin = null): int
     {
         global $DB;
-        $where = ['expires' => ['>', $now]] + ($origin === null ? [] : ['origin' => $origin]);
+        $where = ['expires' => ['>', $now], 'delivered' => null] + ($origin === null ? [] : ['origin' => $origin]);
         $row = $DB->request(['COUNT' => 'total', 'FROM' => self::TABLE, 'WHERE' => $where])->current();
 
         return (int) ($row['total'] ?? 0);
@@ -125,7 +126,7 @@ final class DbRequestStore implements RequestStore
         global $DB;
         $DB->update(
             self::TABLE,
-            ['blocks_id' => $blocksId, 'users_id' => $usersId, 'profiles_id' => $profilesId],
+            ['blocks_id' => $blocksId, 'users_id' => $usersId, 'profiles_id' => $profilesId, 'approved' => $now],
             ['code' => $code, 'blocks_id' => null, 'expires' => ['>', $now]],
         );
 
@@ -143,7 +144,7 @@ final class DbRequestStore implements RequestStore
         global $DB;
         $row = $DB->request([
             'FROM' => self::TABLE,
-            'WHERE' => ['device_hash' => $deviceHash, 'expires' => ['>', $now]],
+            'WHERE' => ['device_hash' => $deviceHash, 'expires' => ['>', $now], 'delivered' => null],
         ])->current();
         if (!$row) {
             return null;
@@ -153,11 +154,40 @@ final class DbRequestStore implements RequestStore
             'profiles_id' => $row['profiles_id'] === null ? null : (int) $row['profiles_id']];
     }
 
-    public function consume(string $deviceHash): bool
+    public function consume(string $deviceHash, int $now): bool
     {
         global $DB;
-        $DB->delete(self::TABLE, ['device_hash' => $deviceHash, 'NOT' => ['blocks_id' => null]]);
+        $DB->update(self::TABLE, ['delivered' => $now], ['device_hash' => $deviceHash, 'delivered' => null, 'NOT' => ['blocks_id' => null]]);
 
         return $DB->affectedRows() === 1;
+    }
+
+    /** @return list<int> aprovações entregues depois de $since que ainda não foram usadas por este computador */
+    public function unusedApprovals(string $machine, int $since): array
+    {
+        global $DB;
+        $ids = [];
+        foreach ($DB->request(['SELECT' => ['id', 'machine'], 'FROM' => self::TABLE, 'WHERE' => ['computers_id' => null, 'delivered' => ['>', $since]]]) as $row) {
+            if (InventoryGate::sameMachine($row['machine'], $machine)) {
+                $ids[] = (int) $row['id'];
+            }
+        }
+
+        return $ids;
+    }
+
+    /** @param list<int> $ids */
+    public function linkApprovals(array $ids, int $computersId): void
+    {
+        global $DB;
+        $DB->update(self::TABLE, ['computers_id' => $computersId], ['id' => $ids]);
+    }
+
+    /** @return array{id:int, code:string, users_id:int, approved:int}|null a aprovação mais recente do computador */
+    public function approvalOf(int $computersId): ?array
+    {
+        global $DB;
+
+        return $DB->request(['SELECT' => ['id', 'code', 'users_id', 'approved'], 'FROM' => self::TABLE, 'WHERE' => ['computers_id' => $computersId], 'ORDER' => 'id DESC', 'LIMIT' => 1])->current();
     }
 }

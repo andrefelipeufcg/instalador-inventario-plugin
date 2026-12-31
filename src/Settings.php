@@ -12,6 +12,12 @@ final class Settings
         return (int) (\Config::getConfigurationValues(self::CONTEXT)['enabled'] ?? 0) === 1;
     }
 
+    /** Recusar o computador novo sem aprovação; desligado por padrão, só registra no log. */
+    public static function refusesUnapproved(): bool
+    {
+        return (int) (\Config::getConfigurationValues(self::CONTEXT)['refuse_unapproved'] ?? 0) === 1;
+    }
+
     /** URL de inventário entregue aos computadores; padrão: a do próprio GLPI. */
     public static function inventoryUrl(): string
     {
@@ -28,9 +34,9 @@ final class Settings
         return $CFG_GLPI['root_doc'] . '/plugins/instaladorinventarioplugin' . $suffix;
     }
 
-    public static function save(bool $enabled, string $serverUrl): void
+    public static function save(bool $enabled, string $serverUrl, bool $refuseUnapproved): void
     {
-        \Config::setConfigurationValues(self::CONTEXT, ['enabled' => $enabled ? 1 : 0, 'server_url' => $serverUrl]);
+        \Config::setConfigurationValues(self::CONTEXT, ['enabled' => $enabled ? 1 : 0, 'server_url' => $serverUrl, 'refuse_unapproved' => $refuseUnapproved ? 1 : 0]);
     }
 
     /** @return array<string,int> */
