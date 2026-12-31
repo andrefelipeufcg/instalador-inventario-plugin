@@ -50,11 +50,11 @@ final class DbRequestStore implements RequestStore
         return (int) ($row['total'] ?? 0);
     }
 
-    public function insert(string $deviceHash, string $code, string $machine, string $ip, string $origin, int $created, int $expires): void
+    public function insert(string $deviceHash, string $code, string $machine, ?string $uuid, string $ip, string $origin, int $created, int $expires): void
     {
         global $DB;
         $DB->insert(self::TABLE, [
-            'device_hash' => $deviceHash, 'code' => $code, 'machine' => $machine, 'ip' => $ip,
+            'device_hash' => $deviceHash, 'code' => $code, 'machine' => $machine, 'uuid' => $uuid, 'ip' => $ip,
             'origin' => $origin, 'created' => $created, 'expires' => $expires,
         ]);
     }
@@ -162,25 +162,38 @@ final class DbRequestStore implements RequestStore
         return $DB->affectedRows() === 1;
     }
 
-    /** @return list<int> aprovações entregues depois de $since que ainda não foram usadas por este computador */
+    /** @return array<int, ?string> aprovações com este nome entregues depois de $since e ainda não usadas: id => UUID enviado pelo instalador */
     public function unusedApprovals(string $machine, int $since): array
     {
         global $DB;
-        $ids = [];
-        foreach ($DB->request(['SELECT' => ['id', 'machine'], 'FROM' => self::TABLE, 'WHERE' => ['computers_id' => null, 'delivered' => ['>', $since]]]) as $row) {
+        $uuids = [];
+        foreach ($DB->request(['SELECT' => ['id', 'machine', 'uuid'], 'FROM' => self::TABLE, 'WHERE' => ['computers_id' => null, 'delivered' => ['>', $since]]]) as $row) {
             if (InventoryGate::sameMachine($row['machine'], $machine)) {
-                $ids[] = (int) $row['id'];
+                $uuids[(int) $row['id']] = $row['uuid'];
             }
         }
 
-        return $ids;
+        return $uuids;
+    }
+
+    /** @return array{machine:string, computers_id:?int}|null a última aprovação entregue com este nome, usada ou não */
+    public function lastApproval(string $machine): ?array
+    {
+        global $DB;
+        foreach ($DB->request(['SELECT' => ['machine', 'computers_id'], 'FROM' => self::TABLE, 'WHERE' => ['NOT' => ['delivered' => null]], 'ORDER' => 'id DESC']) as $row) {
+            if (InventoryGate::sameMachine($row['machine'], $machine)) {
+                return $row;
+            }
+        }
+
+        return null;
     }
 
     /** @param list<int> $ids */
     public function linkApprovals(array $ids, int $computersId): void
     {
         global $DB;
-        $DB->update(self::TABLE, ['computers_id' => $computersId], ['id' => $ids]);
+        $DB->update(self::TABLE, ['computers_id' => $computersId], ['id' => $ids, 'computers_id' => null]);
     }
 
     /** @return array{id:int, code:string, users_id:int, approved:int}|null a aprovação mais recente do computador */

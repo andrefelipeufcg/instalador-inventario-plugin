@@ -24,16 +24,16 @@ final class PairingService
     }
 
     /** @return array{device:string, code:string, expires_in:int} */
-    public function create(string $machine, string $ip, int $now): array
+    public function create(string $machine, string $ip, int $now, ?string $uuid = null): array
     {
-        if (preg_match('/^[\w.\-]{1,64}\z/', $machine) !== 1) {
+        if (preg_match('/^[\w.\-]{1,64}\z/', $machine) !== 1 || ($uuid !== null && preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $uuid) !== 1)) {
             throw new PairingException(400);
         }
         // Contagem e inclusão são serializadas para que os limites valham com chamadas simultâneas.
-        return $this->store->exclusively(fn (): array => $this->insertRequest($machine, $ip, $now));
+        return $this->store->exclusively(fn (): array => $this->insertRequest($machine, $uuid, $ip, $now));
     }
 
-    private function insertRequest(string $machine, string $ip, int $now): array
+    private function insertRequest(string $machine, ?string $uuid, string $ip, int $now): array
     {
         $origin = FixedWindowLimiter::network($ip);
         $this->store->purgeExpired($now - self::RETENTION);
@@ -49,7 +49,7 @@ final class PairingService
         for ($i = 0; $i < 10; $i++) {
             $code .= self::ALPHABET[random_int(0, strlen(self::ALPHABET) - 1)];
         }
-        $this->store->insert(hash('sha256', $device), $code, $machine, $ip, $origin, $now, $now + $ttl);
+        $this->store->insert(hash('sha256', $device), $code, $machine, $uuid, $ip, $origin, $now, $now + $ttl);
 
         return ['device' => $device, 'code' => substr($code, 0, 5) . '-' . substr($code, 5), 'expires_in' => $ttl];
     }

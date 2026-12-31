@@ -6,7 +6,7 @@ Estado: **esqueleto**. O núcleo tem testes (`php tests/core.php`); controllers,
 
 ## Fluxo
 
-1. O instalador chama `POST /plugins/instaladorinventarioplugin/api/requests` e recebe um código curto e uma chave de dispositivo (guardada só em memória, no banco só o hash).
+1. O instalador chama `POST /plugins/instaladorinventarioplugin/api/requests` com o nome e o UUID do computador e recebe um código curto e uma chave de dispositivo (guardada só em memória, no banco só o hash).
 2. O técnico abre **Configurar > Instalador do inventário** (ou o atalho em outro menu disponível) e informa o código temporário. Também pode usar `/plugins/instaladorinventarioplugin/aprove?codigo=XXXXX-XXXXX`. Confere nome e IP do computador e escolhe área e bloco.
 3. O instalador consulta `POST /plugins/instaladorinventarioplugin/api/claim` com a chave do dispositivo no JSON (`device`) ou no cabeçalho `Authorization: Bearer <chave>` até receber `200` com `server`, `tag`, `client_id` e `client_secret`.
 
@@ -28,7 +28,7 @@ Estado: **esqueleto**. O núcleo tem testes (`php tests/core.php`); controllers,
 O id e o secret do cliente OAuth são os mesmos em todos os computadores do bloco e não mostram se a instalação foi aprovada. Por isso o plugin confere cada inventário que um agente envia:
 
 - o computador que já está no GLPI continua entrando, tenha ou não uma aprovação registrada. O nome sozinho não basta: o agente, o UUID ou o número de série também precisa ser o mesmo;
-- o computador novo precisa de uma aprovação do instalador com o mesmo nome, dentro do **Prazo para o primeiro inventário** (7 dias por padrão, em [Limites](#limites)). Cada aprovação vale para um computador;
+- o computador novo precisa de uma aprovação do instalador com o mesmo nome e o mesmo UUID, dentro do **Prazo para o primeiro inventário** (7 dias por padrão, em [Limites](#limites)). Cada aprovação vale para um computador. Se a solicitação veio sem o UUID (instalador antigo ou computador que não o informa), vale só o nome;
 - o computador na lixeira ou excluído conta como novo. Para ele voltar, rode o instalador de novo e aprove o novo código.
 
 Quem decide se o computador é novo são as regras de importação do GLPI, e o plugin confere no momento em que o GLPI vai criá-lo. Nas regras padrão, ele é o mesmo se o UUID e o número de série forem iguais aos cadastrados; sem número de série, vale o nome. Trocar memória, disco, processador ou placa de rede não faz dele um computador novo. Trocar a placa-mãe faz, e trocar o nome de um computador sem número de série também.
@@ -85,7 +85,7 @@ Solicitação 57 ENTREGUE ao computador PC-EXEMPLO, IP 192.0.2.10, que recebeu a
 Bloco STI / Bloco BB (id 1) ALTERADO por Maria Silva (login maria.silva, id 10): perfis liberados de "Técnico" para "Técnico, Supervisor".
 ```
 
-- O computador novo sem aprovação é registrado no máximo uma vez a cada 10 minutos: `Inventário SEM APROVAÇÃO RECUSADO. O computador PC-EXEMPLO, IP 192.0.2.10, não está no GLPI e não foi aprovado pelo instalador.` (ver [Inventário sem aprovação](#inventário-sem-aprovação)).
+- O computador novo sem aprovação é registrado no máximo uma vez a cada 10 minutos: `Inventário SEM APROVAÇÃO RECUSADO. O computador PC-EXEMPLO, IP 192.0.2.10, não está no GLPI e não foi aprovado pelo instalador.` O fim da frase diz o motivo: o nome nunca foi aprovado, o código passou do prazo ou já foi usado, o código é de outro computador com o mesmo nome (UUID diferente), o inventário veio sem UUID ou o computador está na lixeira (ver [Inventário sem aprovação](#inventário-sem-aprovação)).
 - Também são registradas as solicitações recusadas (com o motivo), excluídas e expiradas, e as chamadas do instalador recusadas.
 - O número da solicitação liga o pedido, a aprovação e a entrega. Para ver tudo de uma instalação, procure por `Solicitação 57 `.
 - A solicitação expirada é registrada quando é apagada, 1 hora ou mais depois do prazo; a frase traz a data em que ela expirou.

@@ -51,6 +51,7 @@ function plugin_instaladorinventarioplugin_install(): bool
         `device_hash` char(64) NOT NULL,
         `code` char(10) NOT NULL,
         `machine` varchar(64) NOT NULL,
+        `uuid` char(36) DEFAULT NULL,
         `ip` varchar(45) NOT NULL DEFAULT '',
         `origin` varchar(64) NOT NULL DEFAULT '',
         `created` int unsigned NOT NULL DEFAULT 0,
@@ -101,6 +102,7 @@ function plugin_instaladorinventarioplugin_install(): bool
     // Atualização de instalações anteriores: acrescenta as colunas sem tocar nas linhas existentes.
     $requests = 'glpi_plugin_instaladorinventarioplugin_requests';
     $migration = new Migration(PLUGIN_INSTALADORINVENTARIOPLUGIN_VERSION);
+    $migration->addField($requests, 'uuid', 'char(36) DEFAULT NULL', ['after' => 'machine']);
     $migration->addField($requests, 'origin', "varchar(64) NOT NULL DEFAULT ''", ['after' => 'ip']);
     $migration->addField($requests, 'created', 'int unsigned NOT NULL DEFAULT 0', ['after' => 'origin']);
     $migration->addKey($requests, ['origin', 'expires'], 'origin_expires');

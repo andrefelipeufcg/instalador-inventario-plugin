@@ -13,7 +13,7 @@ interface RequestStore
     /** Solicitações ainda válidas e não entregues, aprovadas ou não; de todas as origens quando $origin é null. */
     public function countPending(int $now, ?string $origin = null): int;
 
-    public function insert(string $deviceHash, string $code, string $machine, string $ip, string $origin, int $created, int $expires): void;
+    public function insert(string $deviceHash, string $code, string $machine, ?string $uuid, string $ip, string $origin, int $created, int $expires): void;
 
     /** Solicitação não aprovada cujo prazo terminou. */
     public function isExpired(string $code, int $now): bool;
